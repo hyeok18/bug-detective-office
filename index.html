@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>탐정 도일남의 버그 사무소</title>
@@ -12,7 +15,7 @@
   <header class="topbar">
     <a class="brand" href="#home" data-nav="home">
       <img src="assets/brown.svg" alt="" width="36" height="36">
-      <span>탐정 도일남의 버그 사무소</span>
+      <span><span class="prompt">~/</span>탐정 도일남의 버그 사무소<span class="cursor"></span></span>
     </a>
     <nav class="menu">
       <a href="#cases" data-nav="cases">사건 받기</a>
@@ -28,15 +31,22 @@
     <!-- 홈 -->
     <section id="view-home" class="view">
       <div class="hero">
-        <img class="hero-duck" src="assets/brown.svg" alt="고무오리 조수 브라운">
-        <div>
-          <h1>어서 오세요, 탐정 도일남!</h1>
-          <p class="lead">저는 조수 <b>브라운</b>이에요. 오늘도 고장 난 파이썬 코드 사건이 들어왔어요.
-            범인 줄을 찾아서, 왜 범인인지 밝히고, 직접 고쳐서 사건을 해결해 주세요.</p>
-          <div class="hero-actions">
-            <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
-            <button class="btn" data-nav="maker">수업 코드로 사건 만들기</button>
+        <div class="terminal">
+          <div class="term-bar"><i></i><i></i><i></i><span>doilnam@bug-office: ~/cases</span></div>
+          <div class="term-body">
+            <pre class="boot" id="boot"></pre>
+            <h1 id="hero-title" data-text="어서 오세요, 탐정 도일남!">어서 오세요, 탐정 도일남!</h1>
+            <p class="lead">저는 조수 <b class="duck-name">브라운</b>이에요. 오늘도 고장 난 파이썬 코드 사건이 들어왔어요.
+              범인 줄을 찾아서, 왜 범인인지 밝히고, 직접 고쳐서 사건을 해결해 주세요.</p>
+            <div class="hero-actions">
+              <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
+              <button class="btn" data-nav="maker">수업 코드로 사건 만들기</button>
+            </div>
           </div>
+        </div>
+        <div class="hero-duck-wrap">
+          <img class="hero-duck" src="assets/brown.svg" alt="고무오리 조수 브라운">
+          <span class="duck-tag">조수 브라운 · online</span>
         </div>
       </div>
       <div class="how">

@@ -105,6 +105,7 @@ function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
   window.scrollTo({ top: 0 });
+  if (view === "home") bootHome();
   if (view === "cases") renderPrograms();
   if (view === "journal") renderJournal();
   if (view === "dictionary") renderDictionary();
@@ -185,7 +186,47 @@ function showLoadingCase(prog) {
   $("#scene").innerHTML = '<p class="muted">준비 중…</p>';
 }
 
-function say(html) { $("#brown-say").innerHTML = html; }
+// 따다닥 타자 효과: HTML 태그는 그대로 두고 글자만 한 자씩 보여 준다.
+const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const typingJobs = new WeakMap();
+function typeInto(el, html, cps = 90) {
+  const prev = typingJobs.get(el); if (prev) prev.stop();
+  el.innerHTML = html;
+  if (REDUCED) return;
+  const nodes = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) nodes.push([walk.currentNode, walk.currentNode.textContent]);
+  nodes.forEach(([n]) => (n.textContent = ""));
+  let i = 0, done = false, timer = 0;
+  const total = nodes.reduce((a, [, t]) => a + t.length, 0);
+  const finish = () => { if (done) return; done = true; clearInterval(timer); nodes.forEach(([n, t]) => (n.textContent = t)); el.classList.remove("typing"); el.removeEventListener("click", finish); typingJobs.delete(el); };
+  const step = Math.max(1, Math.round(cps / 30));
+  el.classList.add("typing");
+  el.addEventListener("click", finish);
+  timer = setInterval(() => {
+    i += step;
+    let left = i;
+    for (const [n, t] of nodes) { const k = Math.min(t.length, Math.max(0, left)); n.textContent = t.slice(0, k); left -= t.length; }
+    if (i >= total) finish();
+  }, 33);
+  typingJobs.set(el, { stop: finish });
+}
+function say(html) { typeInto($("#brown-say"), html); }
+
+// 홈 화면의 부팅 로그
+let booted = false;
+function bootHome() {
+  if (booted) return; booted = true;
+  const lines = [
+    '<span class="muted">$</span> ssh doilnam@bug-office',
+    '<span class="ok">[ OK ]</span> 사건 파일 14건 불러옴',
+    '<span class="ok">[ OK ]</span> 파이썬 엔진 연결 (브라우저 안에서 실행)',
+    '<span class="warn-t">[ !! ]</span> 고장 난 코드 발견. 탐정 호출 중…',
+  ];
+  typeInto($("#boot"), lines.join("\n"), 140);
+  const t = $("#hero-title");
+  setTimeout(() => typeInto(t, t.dataset.text, 40), REDUCED ? 0 : 1300);
+}
 
 function setStep(n) {
   state.cur.step = n;
