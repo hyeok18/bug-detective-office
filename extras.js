@@ -401,7 +401,18 @@ function hackLeave() {
 // 3. 오리를 누르면 꽥 (소리 파일 없이 브라우저에서 직접 합성)
 // ------------------------------------------------------------------
 let audioCtx = null;
+const MUTE_KEY = "bug-detective-office-muted";
+let muted = localStorage.getItem(MUTE_KEY) === "1";
+function renderMute() {
+  const b = $("#mute-btn");
+  b.textContent = muted ? "♪ sound: off" : "♪ sound: on";
+  b.classList.toggle("off", muted);
+  b.setAttribute("aria-pressed", String(muted));
+}
+$("#mute-btn").addEventListener("click", () => { muted = !muted; localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
+renderMute();
 function quackSound() {
+  if (muted) return;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     const ctx = audioCtx, t0 = ctx.currentTime;

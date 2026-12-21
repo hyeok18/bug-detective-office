@@ -404,3 +404,10 @@ body.hack-mode main { max-width: none; padding: 0; }
 .quack-pop { position: fixed; z-index: 200; pointer-events: none; font-family: var(--mono); font-weight: 700; font-size: 20px; color: var(--duck);
   text-shadow: var(--duck-glow); animation: pop .8s ease-out forwards; }
 @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -14px) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -50px) scale(1); } }
+
+/* 음소거 (오른쪽 아래) */
+.mute-btn { position: fixed; right: 18px; bottom: 14px; z-index: 60; background: rgba(5, 8, 6, .75); border: none; cursor: pointer;
+  font-family: var(--mono); font-size: 12.5px; color: var(--muted); padding: 4px 6px; }
+.mute-btn:hover { color: var(--neon); text-shadow: var(--neon-glow); }
+.mute-btn.off { color: var(--dim); text-decoration: line-through; }
+body.hack-mode .mute-btn { bottom: 8px; }
