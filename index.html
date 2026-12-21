@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>탐정 도일남의 버그 사무소</title>
+  <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트">
+  <link rel="icon" href="assets/brown.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" data-nav="home">
+      <img src="assets/brown.svg" alt="" width="36" height="36">
+      <span>탐정 도일남의 버그 사무소</span>
+    </a>
+    <nav class="menu">
+      <a href="#cases" data-nav="cases">사건 받기</a>
+      <a href="#maker" data-nav="maker">내 코드로 사건 만들기</a>
+      <a href="#journal" data-nav="journal">수사 일지</a>
+      <a href="#dictionary" data-nav="dictionary">에러 사전</a>
+    </nav>
+  </header>
+
+  <div id="engine-status" class="engine-status">파이썬 엔진을 불러오는 중이에요… (처음 한 번만 몇 초 걸려요)</div>
+
+  <main>
+    <!-- 홈 -->
+    <section id="view-home" class="view">
+      <div class="hero">
+        <img class="hero-duck" src="assets/brown.svg" alt="고무오리 조수 브라운">
+        <div>
+          <h1>어서 오세요, 탐정 도일남!</h1>
+          <p class="lead">저는 조수 <b>브라운</b>이에요. 오늘도 고장 난 파이썬 코드 사건이 들어왔어요.
+            범인 줄을 찾아서, 왜 범인인지 밝히고, 직접 고쳐서 사건을 해결해 주세요.</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
+            <button class="btn" data-nav="maker">수업 코드로 사건 만들기</button>
+          </div>
+        </div>
+      </div>
+      <div class="how">
+        <div class="how-step"><span>1</span><b>접수</b><p>의뢰 내용과 고장 난 코드를 받아요.</p></div>
+        <div class="how-step"><span>2</span><b>현장 조사</b><p>코드를 실행해 에러와 결과를 살펴요.</p></div>
+        <div class="how-step"><span>3</span><b>지목</b><p>범인이라고 생각하는 줄을 눌러요.</p></div>
+        <div class="how-step"><span>4</span><b>동기</b><p>왜 그 줄이 범인인지 골라요.</p></div>
+        <div class="how-step"><span>5</span><b>체포</b><p>직접 고쳐서 실행하면 해결!</p></div>
+      </div>
+      <p class="note">막히면 언제든 브라운에게 단서를 달라고 하세요. 정답을 봐도 벌점은 없어요.
+        대신 같은 종류의 사건이 나중에 다시 찾아와요.</p>
+    </section>
+
+    <!-- 사건 고르기 -->
+    <section id="view-cases" class="view">
+      <h2>사건 받기</h2>
+      <p class="sub">개념을 고르면 그 개념의 코드로 사건이 만들어져요. 많이 틀린 실수일수록 더 자주 나와요.</p>
+      <div class="concept-actions">
+        <button class="btn primary" data-action="random-case">아무 사건이나 받기</button>
+        <button class="btn" data-action="weak-case">약점 사건 받기</button>
+      </div>
+      <div id="program-list" class="card-grid"></div>
+      <h3 id="my-files-title" class="hidden">내가 만든 사건 파일</h3>
+      <div id="my-program-list" class="card-grid"></div>
+    </section>
+
+    <!-- 사건 해결 -->
+    <section id="view-case" class="view">
+      <div class="case-head">
+        <div>
+          <div class="case-tags"><span id="case-concept" class="tag"></span><span id="case-level" class="tag"></span></div>
+          <h2 id="case-title"></h2>
+        </div>
+        <ol class="steps" id="case-steps">
+          <li data-step="1">접수</li><li data-step="2">조사</li><li data-step="3">지목</li><li data-step="4">동기</li><li data-step="5">체포</li>
+        </ol>
+      </div>
+
+      <div class="case-grid">
+        <div class="case-left">
+          <div class="brown-box">
+            <img src="assets/brown.svg" alt="브라운">
+            <div class="bubble" id="brown-say"></div>
+          </div>
+          <div class="panel" id="request-panel">
+            <h4>의뢰서</h4>
+            <p id="case-story"></p>
+            <div id="expected-wrap" class="hidden">
+              <div class="label">의뢰인이 원한 결과</div>
+              <pre id="case-expected" class="out"></pre>
+            </div>
+          </div>
+          <div class="panel" id="clue-panel">
+            <h4>단서함</h4>
+            <div id="clue-list"></div>
+            <button class="btn small" data-action="clue">브라운, 단서 줘!</button>
+          </div>
+        </div>
+
+        <div class="case-right">
+          <div class="panel code-panel">
+            <div class="panel-bar">
+              <h4 id="code-title">사건 코드</h4>
+              <div class="bar-actions">
+                <button class="btn small" data-action="run-case" id="btn-run">▶ 실행해서 조사하기</button>
+              </div>
+            </div>
+            <div id="code-view" class="code-view"></div>
+            <div id="editor-wrap" class="hidden">
+              <div class="editor">
+                <pre class="gutter" id="editor-gutter"></pre>
+                <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+              </div>
+              <div class="editor-actions">
+                <button class="btn primary" data-action="check-fix">▶ 고친 코드로 체포하기</button>
+                <button class="btn small ghost" data-action="reset-editor">처음 코드로 되돌리기</button>
+              </div>
+            </div>
+          </div>
+          <div class="panel" id="scene-panel">
+            <h4>현장 기록</h4>
+            <div id="scene"><p class="muted">아직 실행하지 않았어요. 실행 버튼을 눌러 조사를 시작해요.</p></div>
+          </div>
+          <div class="panel hidden" id="motive-panel">
+            <h4>동기 밝히기: 왜 이 줄이 범인일까요?</h4>
+            <div id="motive-options" class="options"></div>
+          </div>
+          <div class="panel hidden solved" id="solved-panel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 내 코드로 사건 만들기 -->
+    <section id="view-maker" class="view">
+      <h2>내 코드로 사건 만들기</h2>
+      <p class="sub">수업 PPT나 실습에서 받은, <b>제대로 돌아가는 코드</b>를 붙여 넣으세요.
+        브라운이 먼저 실행해서 정답을 기억해 두고, 코드에 들어 있는 문법에 맞는 실수를 몰래 심어 사건을 만들어요.
+        붙여 넣은 코드는 이 브라우저 안에서만 쓰이고 어디로도 보내지 않아요.</p>
+      <div class="maker-grid">
+        <div>
+          <label class="label" for="maker-title">사건 파일 이름</label>
+          <input id="maker-title" type="text" placeholder="예: 5주차 반복문 실습">
+          <label class="label" for="maker-code">정상 코드</label>
+          <div class="editor tall">
+            <pre class="gutter" id="maker-gutter"></pre>
+            <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
+          </div>
+          <div id="maker-warn" class="warn hidden"></div>
+          <label class="label" for="maker-inputs">예시 입력 (input()이 있을 때만, 한 줄에 하나씩)</label>
+          <textarea id="maker-inputs" class="small-area" spellcheck="false" placeholder="예:&#10;3&#10;5"></textarea>
+          <div class="maker-actions">
+            <button class="btn primary" data-action="make-cases">사건 만들기</button>
+            <button class="btn ghost" data-action="maker-sample">예시 코드 넣어 보기</button>
+          </div>
+        </div>
+        <div>
+          <div class="panel" id="maker-result">
+            <h4>만들어진 사건</h4>
+            <p class="muted">코드를 넣고 <b>사건 만들기</b>를 눌러 주세요.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 수사 일지 -->
+    <section id="view-journal" class="view">
+      <h2>수사 일지</h2>
+      <p class="sub">탐정 도일남이 지금까지 해결한 사건 기록이에요. 이 기록은 이 브라우저에만 저장돼요.</p>
+      <div id="journal-summary" class="stats"></div>
+      <div id="journal-table"></div>
+      <div class="journal-actions">
+        <button class="btn primary" data-action="weak-case">약점 사건 받기</button>
+        <button class="btn ghost" data-action="reset-journal">기록 지우기</button>
+      </div>
+    </section>
+
+    <!-- 에러 사전 -->
+    <section id="view-dictionary" class="view">
+      <h2>에러 사전</h2>
+      <p class="sub">파이썬 에러 메시지를 한국어로 풀어 둔 사전이에요. 사건에서 만난 에러는 <span class="met-dot"></span> 표시가 붙어요.</p>
+      <input id="dict-search" type="search" placeholder="에러 메시지를 붙여 넣거나 검색해 보세요 (예: expected ':')">
+      <div id="dict-list"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>코드 브릿지 튜터링 최종 프로젝트 · 파이썬은 브라우저 안에서 <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>로 실행돼요 · 탐정 도일남과 브라운은 오마주한 이름이에요.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
