@@ -8,13 +8,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트">
-  <link rel="icon" href="assets/brown.svg">
+  <link rel="icon" href="assets/brown-small.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#home" data-nav="home">
-      <img src="assets/brown.svg" alt="" width="36" height="36">
+      <img class="duck" src="assets/brown-small.png" alt="" width="40" height="40">
       <span><span class="prompt">~/</span>탐정 도일남의 버그 사무소<span class="cursor"></span></span>
     </a>
     <nav class="menu">
@@ -47,7 +47,7 @@
           </div>
         </div>
         <div class="hero-duck-wrap">
-          <img class="hero-duck" src="assets/brown.svg" alt="고무오리 조수 브라운">
+          <img class="hero-duck duck" src="assets/brown.png" alt="고무오리 조수 브라운">
           <span class="duck-tag">조수 브라운 · online</span>
         </div>
       </div>
@@ -90,7 +90,7 @@
       <div class="case-grid">
         <div class="case-left">
           <div class="brown-box">
-            <img src="assets/brown.svg" alt="브라운">
+            <img class="duck" src="assets/brown-small.png" alt="브라운">
             <div class="bubble" id="brown-say"></div>
           </div>
           <div class="panel" id="request-panel">
@@ -204,7 +204,7 @@
         <div class="hack-out" id="hack-out"></div>
         <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="명령어 입력"></label>
       </div>
-      <img class="hack-duck" id="hack-duck" src="assets/brown.svg" alt="브라운">
+      <img class="hack-duck duck" id="hack-duck" src="assets/brown.png" alt="브라운">
       <div class="hack-alert" id="hack-alert"></div>
     </section>
   </main>
@@ -212,7 +212,7 @@
   <!-- 처음 방문 튜토리얼 -->
   <div class="tour hidden" id="tour" role="dialog" aria-modal="true" aria-label="사용법 안내">
     <div class="tour-inner">
-      <img class="tour-duck" src="assets/brown.svg" alt="브라운">
+      <img class="tour-duck duck" src="assets/brown.png" alt="브라운">
       <div>
         <div class="tour-count" id="tour-count"></div>
         <h3 id="tour-title"></h3>
@@ -230,7 +230,7 @@
   </div>
 
   <footer class="foot">
-    <p>코드 브릿지 튜터링 최종 프로젝트 · 파이썬은 브라우저 안에서 <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>로 실행돼요 · 탐정 도일남과 브라운은 오마주한 이름이에요.</p>
+    <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
   <script src="app.js"></script>

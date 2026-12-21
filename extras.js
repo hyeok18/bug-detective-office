@@ -396,3 +396,47 @@ function hackLeave() {
   });
   $("#view-hack").addEventListener("click", (e) => { if (!e.target.closest("a")) inp.focus(); });
 })();
+
+// ------------------------------------------------------------------
+// 3. 오리를 누르면 꽥 (소리 파일 없이 브라우저에서 직접 합성)
+// ------------------------------------------------------------------
+let audioCtx = null;
+function quackSound() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = audioCtx, t0 = ctx.currentTime;
+    const out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);
+    // 콧소리 느낌의 두 포먼트
+    const f1 = ctx.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 1050; f1.Q.value = 3.5;
+    const f2 = ctx.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 2400; f2.Q.value = 5;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
+    const env = ctx.createGain(); env.gain.value = 0;
+    env.connect(f1); env.connect(f2); f1.connect(lp); f2.connect(lp); lp.connect(out);
+    const pitch = 0.9 + Math.random() * 0.25;
+    for (const [type, mul, vol] of [["sawtooth", 1, 0.9], ["square", 1.005, 0.35]]) {
+      const o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(310 * pitch * mul, t0);
+      o.frequency.linearRampToValueAtTime(420 * pitch * mul, t0 + 0.04);
+      o.frequency.exponentialRampToValueAtTime(240 * pitch * mul, t0 + 0.26);
+      const g = ctx.createGain(); g.gain.value = vol; o.connect(g); g.connect(env);
+      o.start(t0); o.stop(t0 + 0.32);
+    }
+    env.gain.setValueAtTime(0, t0);
+    env.gain.linearRampToValueAtTime(1, t0 + 0.015);
+    env.gain.setValueAtTime(1, t0 + 0.12);
+    env.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+  } catch { /* 소리가 안 되는 환경이면 조용히 넘어간다 */ }
+}
+document.addEventListener("click", (e) => {
+  const d = e.target.closest(".duck");
+  if (!d) return;
+  if (d.closest(".brand")) e.preventDefault();
+  quackSound();
+  d.classList.remove("quack"); void d.offsetWidth; d.classList.add("quack");
+  const pop = document.createElement("div");
+  pop.className = "quack-pop"; pop.textContent = "꽥!";
+  pop.style.left = e.clientX + "px"; pop.style.top = (e.clientY - 20) + "px";
+  document.body.appendChild(pop);
+  setTimeout(() => pop.remove(), 850);
+  if (hack.on && d.id === "hack-duck") hOut("🦆 brown> 꽥!", "y");
+});

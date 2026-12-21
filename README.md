@@ -55,7 +55,7 @@ worker.js                       파이썬 엔진을 돌리는 Web Worker (무한
 engine/detective.py             사건 엔진: 실행, 실수 심기, 채점, 에러 한국어 풀이
 data/programs.py                기본 사건집의 정상 코드 (개념별 14개)
 data/programs.json              위 파일에서 만든 JSON (사이트가 읽는 파일)
-assets/brown.svg                브라운 그림
+assets/brown.png, brown-small.png  브라운 3D 그림 (tools/brown-render.html 로 다시 렌더링)
 vendor/pyodide/                 Pyodide 314.0.8 (MPL-2.0)
 ```
 

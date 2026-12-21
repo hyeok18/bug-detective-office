@@ -1,0 +1,127 @@
+<!DOCTYPE html><html><body style="margin:0;background:transparent">
+<canvas id="c" width="1600" height="1600"></canvas>
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 res;
+uniform float camAng;
+float sdE(vec3 p, vec3 r){ float k0=length(p/r); float k1=length(p/(r*r)); return k0*(k0-1.0)/k1; }
+float smin(float a,float b,float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }
+mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
+// returns dist, material in y: 1 yellow 2 beak 3 eye 4 hat 5 band
+vec2 map(vec3 p){
+  vec3 q;
+  // body
+  float body = sdE(p, vec3(1.2,0.8,0.92));
+  body = max(body, -0.66 - p.y);
+  // tail
+  q = p - vec3(-1.08,0.40,0.0); q.xy = rot(-0.65)*q.xy;
+  float tail = sdE(q, vec3(0.42,0.26,0.40));
+  float d = smin(body, tail, 0.32);
+  // head
+  float head = length(p - vec3(0.55,1.15,0.0)) - 0.62;
+  d = smin(d, head, 0.22);
+  // wings (mirror z)
+  vec3 pw = vec3(p.x, p.y, abs(p.z));
+  q = pw - vec3(-0.12,0.18,0.80); q.xy = rot(0.28)*q.xy;
+  float wing = sdE(q, vec3(0.56,0.30,0.16));
+  d = smin(d, wing, 0.035);
+  vec2 res2 = vec2(d, 1.0);
+  // beak
+  q = p - vec3(1.22,1.10,0.0); q.xy = rot(-0.12)*q.xy;
+  float bu = sdE(q, vec3(0.40,0.105,0.27));
+  q = p - vec3(1.16,0.985,0.0); q.xy = rot(0.10)*q.xy;
+  float bl = sdE(q, vec3(0.31,0.065,0.20));
+  float beak = min(bu, bl);
+  if (beak < res2.x) res2 = vec2(beak, 2.0);
+  // eyes
+  float eye = length(p - vec3(0.85,1.32,0.50)) - 0.075;
+  if (eye < res2.x) res2 = vec2(eye, 3.0);
+  // hat
+  vec3 hc = vec3(0.48,1.64,0.0);
+  float dome = sdE(p - hc, vec3(0.56,0.37,0.54));
+  dome = max(dome, 1.52 - p.y);
+  q = p - vec3(1.0,1.545,0.0); q.xy = rot(0.16)*q.xy;
+  float peakF = sdE(q, vec3(0.34,0.04,0.32));
+  q = p - vec3(-0.04,1.545,0.0); q.xy = rot(-0.16)*q.xy;
+  float peakB = sdE(q, vec3(0.30,0.04,0.30));
+  float btn = length(p - vec3(0.48,2.02,0.0)) - 0.05;
+  float hat = smin(min(dome, btn), min(peakF, peakB), 0.05);
+  if (hat < res2.x) res2 = vec2(hat, 4.0);
+  float band = max(sdE(p - hc, vec3(0.578,0.39,0.558)), abs(p.y - 1.585) - 0.045);
+  if (band < res2.x) res2 = vec2(band, 5.0);
+  return res2;
+}
+vec3 nrm(vec3 p){ vec2 e=vec2(0.0008,0.0); return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x, map(p+e.yxy).x-map(p-e.yxy).x, map(p+e.yyx).x-map(p-e.yyx).x)); }
+float shadow(vec3 ro, vec3 rd){ float r=1.0; float t=0.02; for(int i=0;i<80;i++){ float h=map(ro+rd*t).x; r=min(r, 10.0*h/t); t+=clamp(h,0.01,0.2); if(r<0.001||t>8.0) break; } return clamp(r,0.0,1.0); }
+float ao(vec3 p, vec3 n){ float o=0.0, s=1.0; for(int i=1;i<=6;i++){ float h=0.04*float(i); o+=(h-map(p+n*h).x)*s; s*=0.75; } return clamp(1.0-2.2*o,0.0,1.0); }
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5*res)/res.y;
+  vec3 ta = vec3(0.12,0.66,0.0);
+  float dist = 7.4;
+  vec3 ro = ta + vec3(cos(camAng)*dist, 1.55, sin(camAng)*dist);
+  vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
+  vec3 rd = normalize(uv.x*uu + uv.y*vv + 1.9*ww);
+  vec3 L = normalize(vec3(0.3, 1.0, 0.75));   // key light (top, toward camera side)
+  vec3 L2 = normalize(vec3(-1.0, 0.4, -0.6)); // rim
+  float t = 0.0; vec2 h = vec2(1.0); bool hit=false;
+  for(int i=0;i<220;i++){ h = map(ro+rd*t); if(h.x<0.0004){hit=true;break;} t+=h.x*0.9; if(t>14.0) break; }
+  if(!hit){
+    // floor shadow only (transparent elsewhere)
+    float tf = (-0.66 - ro.y)/rd.y;
+    if (tf>0.0){ vec3 pf = ro+rd*tf; float s = shadow(pf+vec3(0,0.001,0), L); float a2=0.0;
+      float r = length(pf.xz*vec2(0.8,1.0)); a2 = ((1.0-s)*0.5 + 0.5*exp(-r*r*0.9)) * smoothstep(2.2,0.8,r);
+      gl_FragColor = vec4(0.0,0.0,0.0, clamp(a2,0.0,0.75)); return; }
+    gl_FragColor = vec4(0.0); return;
+  }
+  vec3 p = ro+rd*t; vec3 n = nrm(p); vec3 v = -rd;
+  float m = h.y;
+  vec3 alb; float rough; float spec;
+  if (m<1.5){ alb=vec3(1.0,0.60,0.025); rough=0.32; spec=0.4; }
+  else if (m<2.5){ alb=vec3(1.0,0.26,0.03); rough=0.4; spec=0.3; }
+  else if (m<3.5){ alb=vec3(0.02,0.015,0.01); rough=0.08; spec=1.0; }
+  else if (m<4.5){
+    // tweed check
+    float seam = smoothstep(0.012,0.0,abs(p.z)) + smoothstep(0.012,0.0,abs(p.x-0.48));
+    float grain = fract(sin(dot(floor(p*220.0),vec3(12.9,78.2,37.7)))*43758.5);
+    alb = vec3(0.30,0.17,0.075) * (0.9+0.18*grain) * (1.0-0.45*seam);
+    rough=0.9; spec=0.05; }
+  else { alb=vec3(0.10,0.055,0.025); rough=0.7; spec=0.1; }
+  float sh = shadow(p+n*0.004, L);
+  float oc = ao(p,n);
+  float dif = clamp(dot(n,L),0.0,1.0);
+  float wrap = clamp((dot(n,L)+0.45)/1.45,0.0,1.0);
+  vec3 hdir = normalize(L+v);
+  float sp = pow(clamp(dot(n,hdir),0.0,1.0), mix(260.0, 18.0, rough)) * spec * (1.0-rough*0.5);
+  float fres = pow(1.0-clamp(dot(n,v),0.0,1.0), 4.0);
+  float rim = clamp(dot(n,L2),0.0,1.0);
+  float sky = 0.5+0.5*n.y;
+  vec3 col = vec3(0.0);
+  col += alb * vec3(1.15,1.05,0.95) * mix(wrap*0.3, dif, 0.75) * mix(0.18,1.0,sh) * 1.7;
+  col += alb * vec3(0.30,0.30,0.32) * sky * sky * oc * 0.45;            // ambient
+  if (m<1.5) col += vec3(0.55,0.25,0.0) * pow(wrap,2.0) * 0.12 * oc; // subsurface warmth
+  col += alb * vec3(0.20,0.55,0.30) * rim * 0.35 * oc;             // faint green rim (neon site)
+  col += vec3(1.0) * sp * sh * 1.4;
+  col += vec3(0.6,0.7,0.65) * fres * 0.25 * oc * spec;
+  col *= mix(0.6,1.0,oc);
+  col = col/(1.0+col*0.22);
+  col = pow(col, vec3(1.0/2.2));
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+<script>
+const c = document.getElementById("c");
+const gl = c.getContext("webgl", { premultipliedAlpha: false, preserveDrawingBuffer: true, alpha: true });
+const vs = "attribute vec2 p; void main(){ gl_Position = vec4(p,0.0,1.0); }";
+function sh(t, s){ const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if(!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, document.getElementById("fs").textContent)); gl.linkProgram(pr); gl.useProgram(pr);
+const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+gl.uniform2f(gl.getUniformLocation(pr, "res"), c.width, c.height);
+const ang = Number(new URLSearchParams(location.search).get("a") || 45) * Math.PI / 180;
+gl.uniform1f(gl.getUniformLocation(pr, "camAng"), ang);
+gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+gl.finish();
+window.png = c.toDataURL("image/png");
+window.done = true;
+</script></body></html>
