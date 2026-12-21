@@ -9,7 +9,7 @@
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트">
   <link rel="icon" href="assets/brown-small.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header class="topbar">
@@ -159,6 +159,7 @@
           <div id="maker-warn" class="warn hidden"></div>
           <label class="label" for="maker-inputs">예시 입력 (input()이 있을 때만, 한 줄에 하나씩)</label>
           <textarea id="maker-inputs" class="small-area" spellcheck="false" placeholder="예:&#10;3&#10;5"></textarea>
+          <p class="note">만든 사건은 이 브라우저에 쌓여요. 다른 기기로 옮기려면 <a href="#journal" data-nav="journal">수사 일지</a>에서 백업 파일을 저장하세요.</p>
           <div class="maker-actions">
             <button class="btn primary" data-action="make-cases">사건 만들기</button>
             <button class="btn ghost" data-action="maker-sample">예시 코드 넣어 보기</button>
@@ -182,6 +183,17 @@
       <div class="journal-actions">
         <button class="btn primary" data-action="weak-case">약점 사건 받기</button>
         <button class="btn ghost" data-action="reset-journal">기록 지우기</button>
+      </div>
+      <div class="backup">
+        <h4>기록 백업</h4>
+        <p class="note">기록은 이 기기의 이 브라우저에만 저장돼요. 사용 기록을 지우거나, 다른 기기·브라우저로 옮길 때는
+          백업 파일을 저장해 두었다가 불러오세요. 내가 만든 사건 파일, 수사 일지, 만난 에러가 모두 들어 있어요.</p>
+        <div class="journal-actions">
+          <button class="btn" data-action="backup-save">백업 파일 저장</button>
+          <button class="btn" data-action="backup-load">백업 불러오기</button>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        </div>
+        <p class="note" id="backup-msg"></p>
       </div>
     </section>
 
@@ -229,13 +241,13 @@
     </div>
   </div>
 
-  <button class="mute-btn" id="mute-btn" type="button" aria-pressed="false" title="꽥 소리 켜고 끄기">♪ sound: on</button>
+  <button class="mute-btn" id="mute-btn" type="button" aria-pressed="false" title="꽥 소리 켜고 끄기">🔊 소리 켜짐</button>
 
   <footer class="foot">
     <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
-  <script src="app.js"></script>
-  <script src="extras.js"></script>
+  <script src="app.js?v=5"></script>
+  <script src="extras.js?v=5"></script>
 </body>
 </html>

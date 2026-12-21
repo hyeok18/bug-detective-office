@@ -405,7 +405,7 @@ const MUTE_KEY = "bug-detective-office-muted";
 let muted = localStorage.getItem(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
-  b.textContent = muted ? "♪ sound: off" : "♪ sound: on";
+  b.textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
 }
@@ -451,3 +451,54 @@ document.addEventListener("click", (e) => {
   setTimeout(() => pop.remove(), 850);
   if (hack.on && d.id === "hack-duck") hOut("🦆 brown> 꽥!", "y");
 });
+
+// ------------------------------------------------------------------
+// 4. 기록 백업 (파일로 저장 / 불러오기)
+// ------------------------------------------------------------------
+function backupSave() {
+  const payload = { app: "bug-detective-office", version: 1, savedAt: new Date().toISOString(), data: store.data };
+  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `bug-office-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  $("#backup-msg").textContent = `백업 파일을 저장했어요. (만든 사건 ${store.data.myPrograms.length}개)`;
+}
+async function backupLoad(file) {
+  const msg = $("#backup-msg");
+  try {
+    const payload = JSON.parse(await file.text());
+    const d = payload && payload.app === "bug-detective-office" ? payload.data : null;
+    if (!d || typeof d !== "object") throw new Error("형식");
+    const mine = store.data;
+    // 합치기: 만든 사건은 이름+코드가 같으면 하나만, 통계는 더 많이 푼 쪽을 남긴다.
+    const seen = new Set(mine.myPrograms.map((p) => p.title + "\u0000" + p.code));
+    let added = 0;
+    for (const p of d.myPrograms || []) {
+      const k = p.title + "\u0000" + p.code;
+      if (p && typeof p.code === "string" && !seen.has(k)) { mine.myPrograms.push(p); seen.add(k); added++; }
+    }
+    for (const [k, v] of Object.entries(d.stats || {})) {
+      if (!mine.stats[k] || (v.attempts || 0) > (mine.stats[k].attempts || 0)) mine.stats[k] = v;
+    }
+    for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
+    if (Array.isArray(d.history) && d.history.length > mine.history.length) mine.history = d.history;
+    if (d.firstDone) mine.firstDone = true;
+    store.save();
+    renderJournal();
+    msg.textContent = `불러왔어요. 새로 추가된 사건 파일 ${added}개, 수사 일지도 합쳤어요.`;
+  } catch {
+    msg.textContent = "이 파일은 버그 사무소 백업 파일이 아닌 것 같아요.";
+  }
+}
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-action]");
+  if (!t) return;
+  if (t.dataset.action === "backup-save") backupSave();
+  else if (t.dataset.action === "backup-load") $("#backup-file").click();
+});
+$("#backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) backupLoad(f); e.target.value = ""; });
+// 브라우저가 저장 공간이 부족할 때 기록을 먼저 지우지 않도록 부탁해 둔다 (지원하는 브라우저만).
+try { navigator.storage?.persist?.(); } catch { /* 무시 */ }
