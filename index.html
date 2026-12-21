@@ -22,6 +22,8 @@
       <a href="#maker" data-nav="maker">내 코드로 사건 만들기</a>
       <a href="#journal" data-nav="journal">수사 일지</a>
       <a href="#dictionary" data-nav="dictionary">에러 사전</a>
+      <a href="#tour" data-action="tour">사용법</a>
+      <a href="#hack" data-nav="hack" class="hack">~$ terminal</a>
     </nav>
   </header>
 
@@ -190,12 +192,48 @@
       <input id="dict-search" type="search" placeholder="에러 메시지를 붙여 넣거나 검색해 보세요 (예: expected ':')">
       <div id="dict-list"></div>
     </section>
+
+    <!-- 해커 놀이터 -->
+    <section id="view-hack" class="view" aria-label="해커 놀이터">
+      <canvas id="matrix"></canvas>
+      <div class="hack-screen">
+        <div class="hack-top">
+          <span><b>BROWN-OS v3.14</b> · root@bug-office · <span id="hack-clock"></span></span>
+          <span>아무 키나 마구 쳐 보세요 · <b>help</b> 입력 · <a href="#home" data-nav="home">[ESC] 나가기</a></span>
+        </div>
+        <div class="hack-out" id="hack-out"></div>
+        <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="명령어 입력"></label>
+      </div>
+      <img class="hack-duck" id="hack-duck" src="assets/brown.svg" alt="브라운">
+      <div class="hack-alert" id="hack-alert"></div>
+    </section>
   </main>
+
+  <!-- 처음 방문 튜토리얼 -->
+  <div class="tour hidden" id="tour" role="dialog" aria-modal="true" aria-label="사용법 안내">
+    <div class="tour-inner">
+      <img class="tour-duck" src="assets/brown.svg" alt="브라운">
+      <div>
+        <div class="tour-count" id="tour-count"></div>
+        <h3 id="tour-title"></h3>
+        <div class="tour-body" id="tour-body"></div>
+        <pre class="tour-demo" id="tour-demo"></pre>
+        <div class="tour-nav">
+          <button class="btn ghost" data-action="tour-prev" id="tour-prev">이전</button>
+          <button class="btn primary" data-action="tour-next" id="tour-next">다음</button>
+          <button class="btn ghost" data-action="tour-skip">건너뛰기</button>
+          <span class="tour-dots" id="tour-dots"></span>
+        </div>
+        <div class="tour-hint">Enter 다음 · ← 이전 · Esc 닫기 · 글자가 찍히는 중에 누르면 바로 다 보여요</div>
+      </div>
+    </div>
+  </div>
 
   <footer class="foot">
     <p>코드 브릿지 튜터링 최종 프로젝트 · 파이썬은 브라우저 안에서 <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>로 실행돼요 · 탐정 도일남과 브라운은 오마주한 이름이에요.</p>
   </footer>
 
   <script src="app.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>

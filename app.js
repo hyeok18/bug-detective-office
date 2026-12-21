@@ -105,6 +105,7 @@ function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
   window.scrollTo({ top: 0 });
+  if (view === "hack") { if (typeof hackEnter === "function") hackEnter(); } else if (typeof hackLeave === "function") hackLeave();
   if (view === "home") bootHome();
   if (view === "cases") renderPrograms();
   if (view === "journal") renderJournal();
@@ -114,7 +115,7 @@ function show(view) {
 function route() {
   const h = location.hash.slice(1);
   if (h.startsWith("share=")) { openShared(h.slice(6)); return; }
-  const view = ["home", "cases", "maker", "journal", "dictionary"].includes(h) ? h : (h === "case" && state.cur ? "case" : "home");
+  const view = ["home", "cases", "maker", "journal", "dictionary", "hack"].includes(h) ? h : (h === "case" && state.cur ? "case" : "home");
   show(view);
 }
 
