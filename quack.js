@@ -2,6 +2,9 @@
 // 프리셋마다 음높이 곡선, 입 모양(포먼트: "우" → "에"), 걸걸함(진폭 떨림), 바람 소리를 다르게 준다.
 
 const QUACK_PRESETS = {
+  R4: { group: "real", file: "assets/sounds/quack-R4.mp3", name: "진짜 오리 꽥 (녹음)", desc: "실제 오리 울음에서 꽥 한 번만 잘라 냄" },
+  R5: { group: "real", file: "assets/sounds/quack-R5.mp3", name: "진짜 오리 꾸에엑 (녹음)", desc: "조금 길게 끄는 실제 오리 울음" },
+  R6: { group: "real", file: "assets/sounds/quack-R6.mp3", name: "진짜 오리 꽥꽥꽥 (녹음)", desc: "실제 오리가 연달아 우는 소리" },
   R1: {
     group: "real", name: "현실 꽥", desc: "지금 소리에 오리 특유의 거친 떨림을 더함",
     dur: 0.24, pitch: [[0, 470], [0.025, 560], [0.24, 340]], form: [[0, 1050, 2400]], q: [5, 7],
@@ -77,9 +80,25 @@ function _driveCurve(k) {
   return c;
 }
 
+// 녹음 파일 프리셋: 한 번 받아 두고 재사용한다. (녹음 출처: BigSoundBank "Ducks", CC0)
+const _quackBuffers = {};
+async function _loadQuack(ctx, url) {
+  if (!_quackBuffers[url]) _quackBuffers[url] = fetch(url).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => ctx.decodeAudioData(a, ok, no)));
+  return _quackBuffers[url];
+}
+function preloadQuack(ctx, presetId) { const p = QUACK_PRESETS[presetId]; if (p && p.file) _loadQuack(ctx, p.file).catch(() => {}); }
+
 // ctx: AudioContext 또는 OfflineAudioContext, dest: 연결할 곳, t: 시작 시각
 function playQuack(ctx, presetId = "A", dest = ctx.destination, t = ctx.currentTime) {
   const p = QUACK_PRESETS[presetId] || QUACK_PRESETS.A;
+  if (p.file) {
+    return _loadQuack(ctx, p.file).then((buf) => {
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      src.playbackRate.value = 0.96 + Math.random() * 0.08; // 매번 살짝 다르게
+      const g = ctx.createGain(); g.gain.value = 0.9;
+      src.connect(g); g.connect(dest); src.start(Math.max(t, ctx.currentTime));
+    }).catch(() => {});
+  }
   const reps = p.repeat || 1;
   const jitter = 0.95 + Math.random() * 0.1; // 매번 살짝 다르게
   for (let r = 0; r < reps; r++) {

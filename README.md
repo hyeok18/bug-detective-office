@@ -83,3 +83,5 @@ python3 -m http.server 8000
 
 - `vendor/pyodide/`는 Pyodide 프로젝트의 파일이며 MPL-2.0 라이선스를 따릅니다.
 - 탐정 도일남과 브라운은 오마주한 이름이며, 그림과 대사, 사건 이야기는 이 프로젝트에서 새로 만들었습니다.
+
+- 오리 녹음(assets/sounds/quack-R4~R6.mp3): BigSoundBank "Ducks" (https://bigsoundbank.com/ducks-s0276.html), CC0 1.0. 잘라서 음량만 맞춤.
