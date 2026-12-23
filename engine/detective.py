@@ -18,6 +18,7 @@ import os
 import random
 import sys
 import tempfile
+import time
 import tokenize
 
 CASE_FILENAME = "<사건 코드>"
@@ -73,6 +74,9 @@ def run_code(src, inputs=None, files=None):
                 raise _TooLong()
         return tracer
 
+    # 같은 코드는 언제 돌려도 같은 결과가 나와야 사건을 채점할 수 있다.
+    random.seed(7)
+    old_sleep, time.sleep = time.sleep, lambda _sec: None
     old_cwd = os.getcwd()
     workdir = tempfile.mkdtemp(prefix="case_")
     namespace = {"__name__": "__main__", "input": fake_input}
@@ -103,6 +107,7 @@ def run_code(src, inputs=None, files=None):
         result["ok"] = False
         result["error"] = _runtime_error_info(e)
     finally:
+        time.sleep = old_sleep
         os.chdir(old_cwd)
     result["output"] = out.getvalue()[:OUTPUT_LIMIT]
     return result
@@ -771,7 +776,57 @@ def check_fix(fixed_src, expected, inputs=None, files=None):
 
 
 # ---------------------------------------------------------------------------
-# 7. 브라우저(JavaScript)와 주고받는 입구
+# 7. 수업 자료에서 찾은 코드 조각 점검
+# ---------------------------------------------------------------------------
+
+def _input_guesses(src):
+    """input()에 넣어 볼 예시 입력들. 반복을 끝내는 값은 코드 속 비교 값에서 찾는다."""
+    numbers = ["3", "5", "2", "4", "1", "10", "7", "8", "6", "9"]
+    guesses = [numbers[:n] for n in range(1, len(numbers) + 1)]
+    guesses += [["3 5"], ["3 5", "2 4"], ["도일남"], ["도일남", "20"]]
+    stops = []
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Compare):
+            for part in [node.left] + node.comparators:
+                if isinstance(part, ast.Constant) and isinstance(part.value, (str, int, float)):
+                    if str(part.value) not in stops:
+                        stops.append(str(part.value))
+    for s in stops[:6]:
+        guesses += [["3", "5", s], [s], ["3", "5", "2", s, s]]
+    return guesses
+
+
+def try_snippet(src, earlier=None):
+    """코드 조각이 혼자 돌아가는지 보고, 안 되면 앞 조각을 붙이거나 예시 입력을 넣어 본다."""
+    first_error = None
+    versions = [src] + [e.rstrip("\n") + "\n\n" + src for e in (earlier or [])]
+    for i, code in enumerate(versions):
+        r = run_code(code)
+        inputs = []
+        if r["error"] and r["error"]["type"] == "InputShortage":
+            for guess in _input_guesses(code):
+                r2 = run_code(code, guess)
+                if r2["ok"]:
+                    r, inputs = r2, guess
+                    break
+        if r["ok"]:
+            if run_code(code, inputs)["output"] != r["output"]:
+                return {"ok": False, "reason": "unstable", "code": src, "inputs": [], "error": None,
+                        "explain": {"title": "실행할 때마다 결과가 달라요",
+                                    "body": "시간처럼 매번 바뀌는 값을 써서 사건으로 만들 수 없어요."}}
+            return {"ok": True, "code": code, "inputs": inputs, "output": r["output"],
+                    "merged": i > 0, "cases": len(build_cases(code, inputs)["cases"])}
+        if first_error is None:
+            first_error = r["error"]
+        # 앞에서 만든 이름을 쓰는 경우에만 앞 조각을 붙여 본다
+        if first_error["type"] not in ("NameError", "FileNotFoundError"):
+            break
+    return {"ok": False, "reason": "error", "code": src, "inputs": [], "error": first_error,
+            "explain": explain_error(first_error)}
+
+
+# ---------------------------------------------------------------------------
+# 8. 브라우저(JavaScript)와 주고받는 입구
 # ---------------------------------------------------------------------------
 
 def api(request_json):
@@ -785,6 +840,8 @@ def api(request_json):
         res = r
     elif action == "check":
         res = check_fix(req["code"], req["expected"], req.get("inputs"), req.get("files"))
+    elif action == "try":
+        res = try_snippet(req["code"], req.get("earlier"))
     elif action == "motives":
         res = motives_for(req["kind"])
     elif action == "kinds":

@@ -9,7 +9,7 @@
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트">
   <link rel="icon" href="assets/brown-small.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +19,7 @@
     </a>
     <nav class="menu">
       <a href="#cases" data-nav="cases">사건 받기</a>
+      <a href="#class" data-nav="class">수업 자료로 공부</a>
       <a href="#maker" data-nav="maker">내 코드로 사건 만들기</a>
       <a href="#journal" data-nav="journal">수사 일지</a>
       <a href="#dictionary" data-nav="dictionary">에러 사전</a>
@@ -43,7 +44,7 @@
             <div class="hero-actions">
               <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
               <button class="btn" data-action="practice">처음이라면 연습부터 (1분)</button>
-              <button class="btn" data-nav="maker">수업 코드로 사건 만들기</button>
+              <button class="btn" data-nav="class">수업 자료 넣고 공부하기</button>
             </div>
           </div>
         </div>
@@ -142,6 +143,30 @@
       </div>
     </section>
 
+    <!-- 수업 자료로 공부 -->
+    <section id="view-class" class="view">
+      <div id="class-home">
+        <h2>수업 자료로 공부</h2>
+        <p class="sub">교수님 자료를 넣으면 그 안의 코드와 개념을 찾아서 <b>주차별 공부</b>를 만들어요.
+          개념 보기 → 수업 코드 실행 → 사건 풀기 → 지난주 복습 순서예요.</p>
+        <div class="dropzone" id="class-dropzone">
+          <button class="btn primary" data-action="class-pick">자료 넣기</button>
+          <p>PDF, PPTX, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
+          <p class="muted">파일은 이 기기 안에서만 읽고 어디로도 보내지 않아요. 원본은 저장하지 않고, 찾은 코드와 개념 이름만 이 브라우저에 남겨요.</p>
+          <input type="file" id="class-file" multiple hidden accept=".pdf,.pptx,.ppt,.ipynb,.py">
+        </div>
+        <div id="class-msg" aria-live="polite"></div>
+        <div id="class-review" class="hidden">
+          <h3>이렇게 찾았어요</h3>
+          <p class="sub">주차 숫자만 맞는지 보고 저장하면 돼요. 코드를 눌러 펼치면 고칠 수도 있어요.</p>
+          <div id="class-review-list"></div>
+          <button class="btn primary" data-action="class-save">이대로 공부 시작</button>
+        </div>
+        <div id="class-weeks"></div>
+      </div>
+      <div id="class-week" class="hidden"></div>
+    </section>
+
     <!-- 내 코드로 사건 만들기 -->
     <section id="view-maker" class="view">
       <h2>내 코드로 사건 만들기</h2>
@@ -188,7 +213,7 @@
       <div class="backup">
         <h4>기록 백업</h4>
         <p class="note">기록은 이 기기의 이 브라우저에만 저장돼요. 사용 기록을 지우거나, 다른 기기·브라우저로 옮길 때는
-          백업 파일을 저장해 두었다가 불러오세요. 내가 만든 사건 파일, 수사 일지, 만난 에러가 모두 들어 있어요.</p>
+          백업 파일을 저장해 두었다가 불러오세요. 내가 만든 사건 파일, 주차별 공부, 수사 일지, 만난 에러가 모두 들어 있어요.</p>
         <div class="journal-actions">
           <button class="btn" data-action="backup-save">백업 파일 저장</button>
           <button class="btn" data-action="backup-load">백업 불러오기</button>
@@ -267,7 +292,10 @@
 
   <script src="quack.js?v=8"></script>
   <script src="glossary.js?v=1"></script>
-  <script src="app.js?v=7"></script>
-  <script src="extras.js?v=10"></script>
+  <script src="app.js?v=8"></script>
+  <script src="concepts.js?v=1"></script>
+  <script src="class-extract.js?v=1"></script>
+  <script src="class.js?v=1"></script>
+  <script src="extras.js?v=11"></script>
 </body>
 </html>

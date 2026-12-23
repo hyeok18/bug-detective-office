@@ -462,3 +462,56 @@ body.hack-mode .mute-btn { bottom: 8px; }
   .code-line { padding-right: 8px; }
   .mute-btn { right: 10px; bottom: 10px; font-size: 13px; }
 }
+
+/* ── 수업 자료로 공부 ── */
+.dropzone { margin: 22px 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--neon); transition: background .15s; }
+.dropzone.over { background: linear-gradient(90deg, var(--neon-soft), transparent 80%); }
+.dropzone p { margin: 8px 0 0; font-size: 14px; max-width: 720px; }
+.dropzone .btn { font-size: 19px; }
+.mat { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.mat-head { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; }
+.mat-week { color: var(--neon); font-weight: 700; font-size: 17px; white-space: nowrap; }
+.mat-week input { width: 2.6em; font: inherit; color: var(--neon); background: none; border: none; border-bottom: 2px solid var(--neon); text-align: center; border-radius: 0; }
+.mat-week input:focus { outline: none; box-shadow: 0 6px 10px -6px var(--neon); }
+.mat-name { color: #fff; font-family: var(--sans); font-weight: 700; overflow-wrap: anywhere; }
+.snip { padding: 6px 0; }
+.snip summary { cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.snip summary::-webkit-details-marker { display: none; }
+.snip summary::before { content: "▸ "; color: var(--dim); }
+.snip[open] summary::before { content: "▾ "; }
+.snip summary input { accent-color: var(--neon); width: 17px; height: 17px; vertical-align: -3px; }
+.snip summary code { font-family: var(--mono); color: var(--code-ink); }
+.snip-state { font-family: var(--sans); font-weight: 700; font-size: 13px; }
+.snip.ok .snip-state { color: var(--neon); }
+.snip.no .snip-state { color: var(--bad); }
+.snip-code { width: 100%; border: none; border-left: 2px solid var(--line); background: none; color: var(--code-ink); font-family: var(--mono);
+  font-size: 14px; line-height: 1.7; padding: 4px 0 4px 14px; margin: 8px 0; white-space: pre; overflow-x: auto; resize: vertical; caret-color: var(--neon); }
+.snip-code:focus { outline: none; border-left-color: var(--neon); }
+.snip-photo { max-width: min(100%, 620px); max-height: 420px; display: block; margin: 10px 0; }
+.week-row { display: grid; grid-template-columns: 90px 1fr auto; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line);
+  text-decoration: none; color: var(--ink); }
+.week-row:hover .week-no { text-shadow: var(--neon-glow); }
+.week-no { font-size: 19px; font-weight: 700; color: var(--neon); }
+.week-what { font-family: var(--sans); color: #fff; }
+.week-prog { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.week-prog.all { color: var(--neon); }
+#class-weeks { margin-top: 36px; }
+.wk { margin: 34px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.tick { color: var(--neon); text-shadow: var(--neon-glow); }
+.concept { margin: 0 0 30px; max-width: 760px; }
+.concept h5 { font-family: var(--sans); font-size: 17px; color: #fff; margin: 0 0 6px; }
+.concept h5 .muted { font-weight: 400; font-size: 13px; }
+.concept p { margin: 0 0 8px; }
+.concept .ex { margin: 0 0 10px; padding: 2px 0 2px 14px; border-left: 2px solid var(--dim); font-family: var(--mono); font-size: 14px; line-height: 1.7; color: var(--code-ink); overflow-x: auto; }
+.concept .trap { font-size: 14px; color: var(--muted); }
+.concept .trap b { color: var(--bad); margin-right: 4px; }
+.snip-tabs { display: flex; flex-wrap: wrap; margin: 6px 0 10px; }
+#wk-run, #class-review { scroll-margin-top: 130px; }
+#wk-run .editor, #wk-run .editor textarea { min-height: 90px; }
+.wk-end { margin-top: 48px; }
+@media (max-width: 900px) {
+  .week-row { grid-template-columns: 68px 1fr; gap: 2px 12px; }
+  .week-prog { grid-column: 2; }
+  .snip-code, .concept .ex { font-size: 13px; }
+  .snip-tabs .btn { white-space: normal; text-align: left; }
+}

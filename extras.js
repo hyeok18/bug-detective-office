@@ -517,6 +517,18 @@ async function backupLoad(file) {
     }
     for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
     if (Array.isArray(d.history) && d.history.length > mine.history.length) mine.history = d.history;
+    // 주차별 공부: 없는 주차는 그대로 넣고, 있는 주차는 없는 코드만 더한다.
+    mine.weeks ||= [];
+    for (const w of Array.isArray(d.weeks) ? d.weeks : []) {
+      const old = mine.weeks.find((x) => x.week === w.week);
+      if (!old) { mine.weeks.push(w); continue; }
+      for (const s of w.snippets) if (!old.snippets.some((x) => x.code === s.code)) old.snippets.push(s);
+      for (const c of w.concepts) if (!old.concepts.some((x) => x.id === c.id)) old.concepts.push(c);
+      old.files = [...new Set([...old.files, ...w.files])];
+      old.solved = [...new Set([...old.solved, ...w.solved])];
+      old.read ||= w.read; old.reviewed = Math.max(old.reviewed, w.reviewed);
+    }
+    mine.weeks.sort((a, b) => a.week - b.week);
     if (d.firstDone) mine.firstDone = true;
     store.save();
     renderJournal();

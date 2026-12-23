@@ -101,7 +101,7 @@ const state = {
 // ------------------------------------------------------------------
 // 4. 화면 이동
 // ------------------------------------------------------------------
-function show(view) {
+function show(view, arg) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
   window.scrollTo({ top: 0 });
@@ -109,6 +109,7 @@ function show(view) {
   emit("view", { view });
   if (view === "hack") { if (typeof hackEnter === "function") hackEnter(); } else if (typeof hackLeave === "function") hackLeave();
   if (view === "home") bootHome();
+  if (view === "class") renderClass(arg);
   if (view === "cases") renderPrograms();
   if (view === "journal") renderJournal();
   if (view === "dictionary") renderDictionary();
@@ -117,6 +118,7 @@ function show(view) {
 function route() {
   const h = location.hash.slice(1);
   if (h.startsWith("share=")) { openShared(h.slice(6)); return; }
+  if (h === "class" || h.startsWith("class/")) { show("class", h.slice(6)); return; }
   const view = ["home", "cases", "maker", "journal", "dictionary", "hack"].includes(h) ? h : (h === "case" && state.cur ? "case" : "home");
   show(view);
 }
@@ -243,7 +245,7 @@ function setStep(n) {
 
 function openCase(prog, c, opts = {}) {
   state.cur = {
-    prog, c, step: 1, clue: 0, wrongPicks: 0, wrongMotives: 0, helped: false, ran: false,
+    prog, c, opts, step: 1, clue: 0, wrongPicks: 0, wrongMotives: 0, helped: false, ran: false,
     tutorial: !!opts.tutorial, practice: !!opts.practice, solved: false, motives: null,
   };
   location.hash = "case";
@@ -470,6 +472,7 @@ function solve(code) {
   store.data.history = store.data.history.slice(0, 200);
   store.data.firstDone = true;
   store.save();
+  emit("case-solved", { opts: cur.opts, prog: cur.prog, kind: cur.c.kind });
   const info = state.kinds[cur.c.kind] || {};
   const bugLine = cur.c.code.replace(/\n$/, "").split("\n")[cur.c.culprits[0] - 1] || "";
   const p = $("#solved-panel");
@@ -483,7 +486,7 @@ function solve(code) {
     <div class="editor-actions">
       <button class="btn primary" data-action="next-case">다음 사건 받기</button>
       <button class="btn" data-action="same-code">같은 코드로 다른 사건</button>
-      <button class="btn ghost" data-nav="journal">수사 일지 보기</button>
+      ${cur.opts.back ? `<button class="btn ghost" data-nav="${cur.opts.back}">${cur.opts.week || cur.opts.review}주차 공부로 돌아가기</button>` : '<button class="btn ghost" data-nav="journal">수사 일지 보기</button>'}
     </div>`;
   say(cur.helped
     ? "해결했어요! 이번엔 제가 조금 도와드렸으니, 이런 종류의 사건은 나중에 다시 가져올게요."
@@ -774,8 +777,8 @@ document.addEventListener("click", (e) => {
   else if (a === "clue") giveClue();
   else if (a === "check-fix") checkFix();
   else if (a === "reset-editor") { $("#editor").value = state.cur.c.code; syncGutter($("#editor"), $("#editor-gutter")); }
-  else if (a === "next-case") randomCase(false);
-  else if (a === "same-code") startCase(state.cur.prog);
+  else if (a === "next-case") state.cur.opts.next ? state.cur.opts.next() : randomCase(false);
+  else if (a === "same-code") startCase(state.cur.prog, { ...state.cur.opts, kind: undefined });
   else if (a === "make-cases") makeCases();
   else if (a === "maker-sample") { $("#maker-title").value = "예시: 큰 수 고르기"; $("#maker-code").value = SAMPLE; $("#maker-inputs").value = ""; syncGutter($("#maker-code"), $("#maker-gutter")); checkPaste(); }
   else if (a === "fix-paste") fixPaste();

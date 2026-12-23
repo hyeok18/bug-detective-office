@@ -1,0 +1,322 @@
+// 탐정 도일남의 버그 사무소 — 수업 자료로 공부 (주차별 묶음)
+// class-extract.js(글자·코드 뽑기)와 concepts.js(개념 쪽지)를 써서
+// 자료 넣기 → 찾은 코드 확인 → 주차별 공부 화면을 만든다.
+"use strict";
+
+const GOAL_CASES = 3;
+const weeks = () => (store.data.weeks ||= []);
+const findWeek = (n) => weeks().find((w) => w.week === n);
+const klass = { files: [], busy: false, run: null };
+
+// ------------------------------------------------------------------
+// 1. 자료 넣기
+// ------------------------------------------------------------------
+async function addMaterials(fileList) {
+  const files = Array.from(fileList);
+  if (!files.length || klass.busy) return;
+  klass.busy = true;
+  const msg = (t) => { $("#class-msg").innerHTML = t; };
+  const bad = [];
+  let nextWeek = Math.max(0, ...weeks().map((w) => w.week), ...klass.files.map((f) => f.week)) + 1;
+  for (const file of files) {
+    msg(`<b>${esc(file.name)}</b> 읽는 중…`);
+    try {
+      const m = await readMaterial(file, (s) => msg(`<b>${esc(file.name)}</b> 읽는 중… ${esc(s)}`));
+      m.week = guessWeek(m.name, m.pages, true);
+      m.guessed = m.week !== null;
+      if (!m.guessed) m.week = Math.min(20, nextWeek++);
+      msg(`<b>${esc(file.name)}</b> 에서 찾은 코드를 실행해 보는 중…`);
+      await checkSnippets(m);
+      klass.files.push(m);
+      renderReview();
+    } catch (e) {
+      bad.push(`<b>${esc(file.name)}</b>: ${e instanceof ReadError ? e.message : "읽다가 문제가 생겼어요."}`);
+      if (!(e instanceof ReadError)) console.warn(e);
+    }
+  }
+  klass.busy = false;
+  msg(bad.length ? `<div class="warn">${bad.join("<br>")}</div>` : "");
+  renderReview();
+  if (klass.files.length) $("#class-review").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function trySnippet(s, earlier) {
+  let r;
+  try { r = await engine.call({ action: "try", code: s.raw, earlier }, 30000); }
+  catch { r = { ok: false, code: s.raw, inputs: [], explain: { title: "실행이 끝나지 않아요", body: "끝나지 않는 반복이 있을 수 있어요." } }; }
+  s.ok = r.ok; s.code = r.code; s.inputs = r.inputs; s.output = r.output || ""; s.cases = r.cases || 0; s.merged = !!r.merged;
+  s.error = r.error; s.explain = r.explain;
+  if (r.error && r.error.type === "ModuleNotFoundError") s.explain = { title: "이 사이트에서는 못 돌리는 코드예요", body: "창을 띄우거나 따로 설치해야 하는 기능(모듈)을 써요. 이 코드는 코랩에서 실행해 보세요." };
+  if (r.error && r.error.type === "InputShortage") s.explain = { title: "입력 값을 못 맞혔어요", body: "아래 예시 입력 칸에 값을 한 줄에 하나씩 적고 다시 확인해 주세요." };
+  s.on = s.ok;
+}
+// 앞 슬라이드에서 만든 함수·변수를 뒤 슬라이드에서 쓰는 일이 많아, 앞 조각 몇 개를 같이 넘긴다.
+async function checkSnippets(m) {
+  m.snippets = m.snippets.map((s) => ({ ...s, raw: s.code }));
+  const earlier = [];
+  for (const s of m.snippets) {
+    await trySnippet(s, earlier.slice(0, 4));
+    if (s.ok) earlier.unshift(s.code);
+  }
+  // 출력도 없고 사건도 못 만드는 한두 줄짜리는 뺀다 (예: 설명 속 x = 3)
+  m.snippets = m.snippets.filter((s) => !(s.ok && !s.output && !s.cases) && !(s.raw.trim().split("\n").length === 1 && !s.ok));
+}
+
+// ------------------------------------------------------------------
+// 2. 찾은 코드 확인
+// ------------------------------------------------------------------
+const pageName = (m, n) => (m.kind === "py" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.photo ? "" : `${n}쪽`);
+
+function renderReview() {
+  const box = $("#class-review");
+  box.classList.toggle("hidden", !klass.files.length);
+  $("#class-review-list").innerHTML = klass.files.map((m, fi) => {
+    const found = conceptsIn(m).map((c) => c.name);
+    const good = m.snippets.filter((s) => s.ok).length;
+    return `<div class="mat" data-file="${fi}">
+      <div class="mat-head">
+        <label class="mat-week"><input type="number" min="1" max="20" value="${m.week}" data-week-of="${fi}" aria-label="몇 주차"> 주차</label>
+        <span class="mat-name">${esc(m.name)}</span>
+        <button class="btn small ghost" data-action="class-drop" data-i="${fi}">빼기</button>
+      </div>
+      ${m.guessed ? "" : '<p class="warn">몇 주차 자료인지 파일에서 못 찾았어요. 숫자가 맞는지 봐 주세요.</p>'}
+      <p class="note">찾은 개념: ${found.length ? found.map((n) => `<b>${esc(n)}</b>`).join(", ") : "아직 못 찾았어요"} · 돌아가는 코드 <b>${good}개</b>${m.snippets.length > good ? ` · 손볼 코드 ${m.snippets.length - good}개` : ""}</p>
+      ${m.snippets.map((s, si) => reviewSnippet(m, s, fi, si)).join("") || '<p class="muted">코드를 못 찾았어요. 그래도 개념 공부와 같은 개념의 기본 사건은 만들어 드려요.</p>'}
+    </div>`;
+  }).join("");
+  $$("#class-review-list textarea.snip-code").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + 4 + "px"; });
+}
+function reviewSnippet(m, s, fi, si) {
+  const id = `${fi}-${si}`, where = pageName(m, s.page), first = s.raw.trim().split("\n")[0];
+  return `<details class="snip ${s.ok ? "ok" : "no"}" data-snip="${id}" ${s.open ? "open" : ""}>
+    <summary><input type="checkbox" data-snip-on="${id}" ${s.on ? "checked" : ""} ${s.ok ? "" : "disabled"} aria-label="이 코드 쓰기">
+      <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
+    ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진">` : ""}
+    ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
+    <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="찾은 코드">${esc(s.ok ? s.code : s.raw)}</textarea>
+    ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc((s.inputs || []).join("\n"))}</textarea>` : ""}
+    <button class="btn small" data-action="class-recheck" data-id="${id}">다시 확인</button>
+  </details>`;
+}
+const snipAt = (id) => { const [f, s] = id.split("-").map(Number); return klass.files[f].snippets[s]; };
+
+async function recheck(id) {
+  const s = snipAt(id);
+  s.raw = $(`[data-snip-code="${id}"]`).value.trimEnd() + "\n";
+  const given = $(`[data-snip-inputs="${id}"]`)?.value.split("\n").map((l) => l.trim()).filter(Boolean) || [];
+  await trySnippet(s, []);
+  if (given.length) { // 직접 적은 입력이 있으면 그걸로 한 번 더 본다
+    const r = await engine.call({ action: "build", code: s.raw, inputs: given }, 30000).catch(() => null);
+    if (r && r.ok) Object.assign(s, { ok: true, on: true, code: s.raw, inputs: given, output: r.expected, cases: r.cases.length });
+  }
+  s.open = true;
+  renderReview();
+}
+
+// 자료에 나온 개념을 점수로 고른다. 제목에 나오면 크게 친다.
+function conceptsIn(m) {
+  return CONCEPTS.map((c) => {
+    const where = new Set();
+    let score = 0;
+    for (const p of m.pages) {
+      if (c.words.test(p.title || "")) { score += 4; where.add(p.n); }
+      else if (p.lines.some((l) => c.words.test(l.text))) { score += 1; where.add(p.n); }
+    }
+    for (const s of m.snippets) if (c.code.test(s.raw)) { score += 2; where.add(s.page); }
+    return { id: c.id, name: c.name, score, where: [...where].filter(Boolean).sort((a, b) => a - b) };
+  }).filter((c) => c.score >= 2).sort((a, b) => b.score - a.score);
+}
+
+function saveMaterials() {
+  let last = null;
+  for (const m of klass.files) {
+    let w = findWeek(m.week);
+    if (!w) { w = { week: m.week, files: [], concepts: [], snippets: [], solved: [], ran: [], reviewed: 0, read: false }; weeks().push(w); }
+    if (!w.files.includes(m.name)) w.files.push(m.name);
+    for (const c of conceptsIn(m)) {
+      const at = c.where.slice(0, 4).map((n) => pageName(m, n)).filter(Boolean).join(", ");
+      const old = w.concepts.find((x) => x.id === c.id);
+      if (old) old.score = Math.max(old.score, c.score); else w.concepts.push({ id: c.id, score: c.score, at });
+    }
+    for (const s of m.snippets.filter((s) => s.ok && s.on)) {
+      if (w.snippets.some((x) => x.code === s.code)) continue;
+      const title = (m.pages.find((p) => p.n === s.page)?.title || m.name.replace(/\.[^.]+$/, "")).slice(0, 40);
+      const same = w.snippets.filter((x) => x.title === title || x.title.startsWith(title + " #")).length;
+      w.snippets.push({ title: same ? `${title} #${same + 1}` : title, where: pageName(m, s.page), code: s.code, inputs: s.inputs || [], cases: s.cases });
+    }
+    last = m.week;
+  }
+  weeks().sort((a, b) => a.week - b.week);
+  store.save();
+  klass.files.forEach((m) => { m.doc?.destroy?.(); m.snippets.forEach((s) => s.photo && URL.revokeObjectURL(s.photo)); });
+  const many = new Set(klass.files.map((m) => m.week)).size > 1;
+  klass.files = [];
+  $("#class-msg").innerHTML = "";
+  location.hash = many ? "class" : "class/" + last;
+  if (many) renderClass();
+}
+
+// ------------------------------------------------------------------
+// 3. 주차 목록
+// ------------------------------------------------------------------
+// 이번 주에 처음 나온 개념을 앞에, 이미 배운 개념은 뒤에 놓고 다섯 개까지만 보여 준다.
+function weekConcepts(w) {
+  const before = new Set(weeks().filter((x) => x.week < w.week).flatMap((x) => x.concepts.filter((c) => c.score >= 4).map((c) => c.id)));
+  return w.concepts.slice().sort((a, b) => (before.has(a.id) - before.has(b.id)) || b.score - a.score).slice(0, 5)
+    .map((c) => ({ ...CONCEPTS.find((x) => x.id === c.id), at: c.at, old: before.has(c.id) }));
+}
+function weekPrograms(w) { // 그 주 코드로 만든 사건이 모자라면 같은 개념의 기본 사건으로 채운다
+  const usable = w.snippets.filter((s) => s.cases > 0);
+  const own = usable.map((s) => ({ title: s.title, code: s.code, inputs: s.inputs, concept: `${w.week}주차`,
+    client: "탐정 도일남 본인", story: "수업 자료에 나온 코드에 누군가 몰래 실수를 심었어요. 어디가 틀렸을까요?" }));
+  if (usable.reduce((a, s) => a + s.cases, 0) >= GOAL_CASES) return own;
+  const ids = new Set(weekConcepts(w).filter((c) => !c.old).flatMap((c) => c.programs));
+  return own.concat(state.programs.filter((p) => ids.has(p.id)));
+}
+const hasReview = (w) => weeks().some((x) => x.week < w.week && weekPrograms(x).length);
+function weekSteps(w) {
+  const steps = [["개념", w.read], ["코드 실행", w.ran.length > 0], ["사건", w.solved.length >= GOAL_CASES]];
+  if (!w.snippets.length) steps.splice(1, 1);
+  if (hasReview(w)) steps.push(["복습", w.reviewed > 0]);
+  return steps;
+}
+
+function renderClass(arg) {
+  const w = arg ? findWeek(Number(arg)) : null;
+  $("#class-home").classList.toggle("hidden", !!w);
+  $("#class-week").classList.toggle("hidden", !w);
+  if (w) { renderWeek(w); return; }
+  $("#class-weeks").innerHTML = weeks().length ? `<h3>주차별 공부</h3>` + weeks().map((x) => {
+    const steps = weekSteps(x), done = steps.filter((s) => s[1]).length;
+    return `<a class="week-row" href="#class/${x.week}"><span class="week-no">${x.week}주차</span>
+      <span class="week-what">${weekConcepts(x).filter((c) => !c.old).slice(0, 3).map((c) => esc(c.name)).join(", ") || esc(x.files[0] || "")}</span>
+      <span class="week-prog ${done === steps.length ? "all" : ""}">${"■".repeat(done)}${"□".repeat(steps.length - done)} ${done === steps.length ? "다 했어요" : `${done}/${steps.length}`}</span></a>`;
+  }).join("") : "";
+  renderReview();
+}
+
+// ------------------------------------------------------------------
+// 4. 한 주 공부 화면: 개념 → 코드 실행 → 사건 → 지난주 복습
+// ------------------------------------------------------------------
+function renderWeek(w) {
+  const cs = weekConcepts(w), tick = (ok) => (ok ? '<span class="tick">✓</span>' : "");
+  let no = 0;
+  const head = (name, ok) => `<h3><span class="muted">${++no}.</span> ${name} ${tick(ok)}</h3>`;
+  $("#class-week").innerHTML = `
+    <p><a href="#class">← 주차 목록</a></p>
+    <h2>${w.week}주차 공부</h2>
+    <p class="sub">${w.files.map(esc).join(", ")}</p>
+    <section class="wk">${head("이번 주 개념", w.read)}
+      ${cs.map((c) => `<div class="concept"><h5>${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
+        <p>${glossHTML(esc(c.say))}</p><pre class="ex">${esc(c.example)}</pre>
+        <p class="trap"><b>자주 하는 실수</b> ${esc(c.trap)}</p>
+        <button class="btn small" data-action="class-try" data-concept="${c.id}">이 예시 실행해 보기</button></div>`).join("") || '<p class="muted">자료에서 아는 개념을 못 찾았어요.</p>'}
+      ${w.read ? "" : '<button class="btn" data-action="class-read">다 읽었어요</button>'}
+    </section>
+    <section class="wk" id="wk-run">${head("수업 코드 실행해 보기", w.ran.length > 0)}
+      ${w.snippets.length ? `<p class="sub">그대로 실행해 보고, 숫자나 글자를 하나 바꿔서 결과가 어떻게 달라지는지 봐요.</p>
+      <div class="snip-tabs">${w.snippets.map((s, i) => `<button class="btn small" data-action="class-load" data-i="${i}">${esc(s.title)}${s.where ? ` (${esc(s.where)})` : ""}${w.ran.includes(i) ? " ✓" : ""}</button>`).join("")}</div>` : '<p class="muted">이 자료에는 실행할 코드가 없어요. 위 개념의 예시를 실행해 보세요.</p>'}
+      <div class="editor"><pre class="gutter" id="class-gutter"></pre><textarea id="class-code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="실행할 코드"></textarea></div>
+      <div id="class-in-wrap"><label class="label" for="class-in">입력할 값 (input()이 물어볼 때마다 위에서부터 하나씩)</label><textarea id="class-in" class="small-area" spellcheck="false"></textarea></div>
+      <div class="editor-actions"><button class="btn primary" data-action="class-run">▶ 실행해 보기</button></div>
+      <div id="class-out" aria-live="polite"></div>
+    </section>
+    <section class="wk">${head("이번 주 사건 풀기", w.solved.length >= GOAL_CASES)}
+      ${weekPrograms(w).length ? `<p class="sub">수업 코드에 실수를 하나씩 심어 뒀어요. ${GOAL_CASES}개를 풀면 이번 주 완료예요. 지금까지 <b>${w.solved.length}개</b> 풀었어요.</p>
+      <button class="btn primary" data-action="class-case">이번 주 사건 받기</button>` : '<p class="muted">이 자료로는 사건을 만들 수 없었어요. 실습 파일을 더 넣어 보세요.</p>'}
+    </section>
+    ${hasReview(w) ? `<section class="wk">${head("지난주까지 복습", w.reviewed > 0)}
+      <p class="sub">앞 주차 코드에서, 많이 틀렸던 실수를 골라서 내요.</p>
+      <button class="btn" data-action="class-review-case">복습 사건 받기</button></section>` : ""}
+    <p class="wk-end"><button class="btn small ghost" data-action="class-delete">이 주차 지우기</button></p>`;
+  klass.week = w;
+  bindEditor($("#class-code"), $("#class-gutter"));
+  if (w.snippets.length) loadRunner(w.snippets[0], 0);
+  else if (cs[0]) loadRunner({ code: cs[0].example, inputs: cs[0].inputs });
+}
+function loadRunner(s, i = null) {
+  klass.run = i;
+  const ta = $("#class-code");
+  ta.value = s.code.trimEnd();
+  ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 8 + "px";
+  syncGutter(ta, $("#class-gutter"));
+  $("#class-in").value = (s.inputs || []).join("\n");
+  $("#class-in-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(s.code));
+  $("#class-out").innerHTML = "";
+  $$("[data-action=class-load]").forEach((b) => b.classList.toggle("primary", Number(b.dataset.i) === i));
+}
+async function runRunner() {
+  const code = $("#class-code").value, out = $("#class-out"), w = klass.week;
+  const inputs = $("#class-in").value.split("\n"); while (inputs.length && !inputs[inputs.length - 1].trim()) inputs.pop();
+  $("#class-in-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(code));
+  out.innerHTML = '<p class="muted">실행하는 중…</p>';
+  try {
+    const r = await engine.call({ action: "run", code, inputs });
+    out.innerHTML = r.ok && !r.output
+      ? '<p class="muted">에러 없이 잘 끝났어요. 화면에 보여 주라는 말(print)이 없어서 나온 글자는 없어요.</p>'
+      : sceneHTML(r, r.output, r.explain);
+  } catch { out.innerHTML = '<p class="warn">실행이 끝나지 않아서 멈췄어요. 끝나지 않는 반복이 있는지 봐요.</p>'; return; }
+  if (klass.run !== null && !w.ran.includes(klass.run)) { w.ran.push(klass.run); store.save(); $(`[data-action=class-load][data-i="${klass.run}"]`)?.append(" ✓"); }
+}
+
+// 아직 안 풀어 본 (코드, 실수 종류) 짝을 먼저 낸다.
+async function weekCase(w) {
+  const left = [];
+  for (const p of weekPrograms(w)) {
+    const r = await buildFor(p).catch(() => null);
+    for (const k of new Set((r?.cases || []).map((c) => c.kind))) if (!w.solved.includes(p.title + ":" + k)) left.push([p, k, r.cases.find((c) => c.kind === k).level]);
+  }
+  const from = { week: w.week, back: "class/" + w.week, next: () => weekCase(w) };
+  if (!left.length) { startCase(pick(weekPrograms(w)), from); return; }
+  // 처음에는 에러가 나는 쉬운 문제부터, 덜 나온 코드부터
+  const easy = left.filter((x) => x[2] === 1), pool = w.solved.length < 2 && easy.length ? easy : left;
+  const used = (p) => w.solved.filter((s) => s.startsWith(p.title + ":")).length;
+  const min = Math.min(...pool.map((x) => used(x[0])));
+  const [p, kind] = weightedPick(pool.filter((x) => used(x[0]) === min), (x) => kindWeight(x[1], false));
+  startCase(p, { ...from, kind });
+}
+function reviewCase(w) {
+  const all = weeks().filter((x) => x.week < w.week).flatMap(weekPrograms);
+  startCase(pick(all), { weak: true, review: w.week, back: "class/" + w.week, next: () => reviewCase(w) });
+}
+document.addEventListener("bdo:case-solved", (e) => {
+  const { opts, prog, kind } = e.detail;
+  if (opts.week) { const w = findWeek(opts.week), k = prog.title + ":" + kind; if (w && !w.solved.includes(k)) w.solved.push(k); }
+  if (opts.review) { const w = findWeek(opts.review); if (w) w.reviewed++; }
+  store.save();
+});
+
+// ------------------------------------------------------------------
+// 5. 연결
+// ------------------------------------------------------------------
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-action^='class-']");
+  if (!t) return;
+  const a = t.dataset.action, w = klass.week;
+  if (a === "class-pick") $("#class-file").click();
+  else if (a === "class-drop") { klass.files.splice(Number(t.dataset.i), 1); renderReview(); }
+  else if (a === "class-recheck") { t.textContent = "확인하는 중…"; recheck(t.dataset.id); }
+  else if (a === "class-save") saveMaterials();
+  else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: "smooth" }); runRunner(); }
+  else if (a === "class-load") loadRunner(w.snippets[Number(t.dataset.i)], Number(t.dataset.i));
+  else if (a === "class-run") runRunner();
+  else if (a === "class-read") { w.read = true; store.save(); renderWeek(w); $("#wk-run").scrollIntoView({ behavior: "smooth" }); }
+  else if (a === "class-case") weekCase(w);
+  else if (a === "class-review-case") reviewCase(w);
+  else if (a === "class-delete" && confirm(`${w.week}주차 공부 묶음을 지울까요? 푼 기록은 수사 일지에 남아요.`)) {
+    store.data.weeks = weeks().filter((x) => x !== w); store.save(); location.hash = "class";
+  }
+});
+document.addEventListener("change", (e) => {
+  const d = e.target.dataset;
+  if (e.target.id === "class-file") { const fs = Array.from(e.target.files); e.target.value = ""; addMaterials(fs); }
+  else if (d.weekOf !== undefined) { const m = klass.files[Number(d.weekOf)]; m.week = Math.max(1, Math.min(20, Math.round(Number(e.target.value)) || m.week)); m.guessed = true; e.target.value = m.week; }
+  else if (d.snipOn !== undefined) snipAt(d.snipOn).on = e.target.checked;
+});
+for (const type of ["dragover", "dragleave", "drop"]) {
+  $("#view-class").addEventListener(type, (e) => {
+    e.preventDefault();
+    $("#class-dropzone").classList.toggle("over", type === "dragover");
+    if (type === "drop") addMaterials(e.dataTransfer.files);
+  });
+}
