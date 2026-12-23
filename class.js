@@ -131,6 +131,23 @@ function conceptsIn(m) {
   }).filter((c) => c.score >= 2).sort((a, b) => b.score - a.score);
 }
 
+// '다시 확인'을 안 누르고 저장해도 고친 코드는 확인하고 나서 저장한다.
+// 고친 코드가 안 돌아가면 저장을 멈추고 그 코드를 보여 준다.
+async function recheckEdited() {
+  const edited = $$("[data-snip-code]").filter((t) => {
+    const s = snipAt(t.dataset.snipCode);
+    return t.value.trim() !== (s.ok ? s.code : s.raw).trim();
+  }).map((t) => [t.dataset.snipCode, t.value]);
+  let ok = true;
+  for (const [id, code] of edited) {
+    $(`[data-snip-code="${id}"]`).value = code; // 앞 코드를 확인하며 화면을 다시 그렸으므로 되돌려 놓는다
+    await recheck(id);
+    if (!snipAt(id).ok) ok = false;
+  }
+  if (!ok) $(".snip.no[open]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  return ok;
+}
+
 function saveMaterials() {
   let last = null;
   for (const m of klass.files) {
@@ -300,7 +317,10 @@ document.addEventListener("click", (e) => {
   if (a === "class-pick") $("#class-file").click();
   else if (a === "class-drop") { klass.files.splice(Number(t.dataset.i), 1); renderReview(); }
   else if (a === "class-recheck") { t.textContent = "확인하는 중…"; recheck(t.dataset.id); }
-  else if (a === "class-save") saveMaterials();
+  else if (a === "class-save") {
+    t.disabled = true;
+    recheckEdited().then((ok) => { t.disabled = false; if (ok) saveMaterials(); });
+  }
   else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: "smooth" }); runRunner(); }
   else if (a === "class-load") loadRunner(w.snippets[Number(t.dataset.i)], Number(t.dataset.i));
   else if (a === "class-run") runRunner();
