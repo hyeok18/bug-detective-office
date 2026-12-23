@@ -411,31 +411,14 @@ function renderMute() {
 }
 $("#mute-btn").addEventListener("click", () => { muted = !muted; localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
 renderMute();
+// 사이트에서 쓰는 꽥 소리 (quack.js 의 QUACK_PRESETS 중 하나)
+const QUACK_DEFAULT = "now";
 function quackSound() {
   if (muted) return;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const ctx = audioCtx, t0 = ctx.currentTime;
-    const out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);
-    // 콧소리 느낌의 두 포먼트
-    const f1 = ctx.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 1050; f1.Q.value = 3.5;
-    const f2 = ctx.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 2400; f2.Q.value = 5;
-    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
-    const env = ctx.createGain(); env.gain.value = 0;
-    env.connect(f1); env.connect(f2); f1.connect(lp); f2.connect(lp); lp.connect(out);
-    const pitch = 0.9 + Math.random() * 0.25;
-    for (const [type, mul, vol] of [["sawtooth", 1, 0.9], ["square", 1.005, 0.35]]) {
-      const o = ctx.createOscillator(); o.type = type;
-      o.frequency.setValueAtTime(310 * pitch * mul, t0);
-      o.frequency.linearRampToValueAtTime(420 * pitch * mul, t0 + 0.04);
-      o.frequency.exponentialRampToValueAtTime(240 * pitch * mul, t0 + 0.26);
-      const g = ctx.createGain(); g.gain.value = vol; o.connect(g); g.connect(env);
-      o.start(t0); o.stop(t0 + 0.32);
-    }
-    env.gain.setValueAtTime(0, t0);
-    env.gain.linearRampToValueAtTime(1, t0 + 0.015);
-    env.gain.setValueAtTime(1, t0 + 0.12);
-    env.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    playQuack(audioCtx, QUACK_DEFAULT);
   } catch { /* 소리가 안 되는 환경이면 조용히 넘어간다 */ }
 }
 document.addEventListener("click", (e) => {
