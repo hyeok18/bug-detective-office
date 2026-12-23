@@ -105,6 +105,8 @@ function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
   window.scrollTo({ top: 0 });
+  if (view !== "case") document.body.classList.remove("practice");
+  emit("view", { view });
   if (view === "hack") { if (typeof hackEnter === "function") hackEnter(); } else if (typeof hackLeave === "function") hackLeave();
   if (view === "home") bootHome();
   if (view === "cases") renderPrograms();
@@ -212,7 +214,9 @@ function typeInto(el, html, cps = 90) {
   }, 33);
   typingJobs.set(el, { stop: finish });
 }
-function say(html) { typeInto($("#brown-say"), html); }
+function say(html) { typeInto($("#brown-say"), glossHTML(html)); }
+// 다른 파일(길잡이, 수업 자료)이 사건 진행을 알 수 있게 알린다.
+const emit = (type, detail = {}) => document.dispatchEvent(new CustomEvent("bdo:" + type, { detail }));
 
 // 홈 화면의 부팅 로그
 let booted = false;
@@ -240,13 +244,14 @@ function setStep(n) {
 function openCase(prog, c, opts = {}) {
   state.cur = {
     prog, c, step: 1, clue: 0, wrongPicks: 0, wrongMotives: 0, helped: false, ran: false,
-    tutorial: !!opts.tutorial, solved: false, motives: null,
+    tutorial: !!opts.tutorial, practice: !!opts.practice, solved: false, motives: null,
   };
   location.hash = "case";
   show("case");
-  $("#case-title").textContent = c.name + " · " + prog.title;
+  document.body.classList.toggle("practice", !!opts.practice);
+  $("#case-title").textContent = opts.practice ? prog.title : c.name + " · " + prog.title;
   $("#case-concept").textContent = prog.concept || c.concept;
-  $("#case-level").textContent = c.level === 1 ? "1단계 · 에러가 나는 사건" : "2단계 · 결과만 틀린 사건";
+  $("#case-level").textContent = c.level === 1 ? "쉬운 문제 · 실행하면 에러가 나요" : "다음 문제 · 에러 없이 결과만 틀려요";
   $("#case-level").className = "tag" + (c.level === 2 ? " lv2" : "");
   $("#case-story").innerHTML = "<b>" + esc(prog.client || "의뢰인") + "</b>: " + esc(prog.story || "이 코드가 제대로 돌아가지 않아요. 범인을 찾아 주세요!");
   $("#expected-wrap").classList.remove("hidden");
@@ -258,13 +263,13 @@ function openCase(prog, c, opts = {}) {
   $("#editor-wrap").classList.add("hidden");
   $("#code-view").classList.remove("hidden");
   $("#btn-run").classList.remove("hidden");
-  $("#code-title").textContent = "사건 코드";
+  $("#code-title").innerHTML = "사건 코드 <i>고장 난 코드</i>";
   renderCode(c.code);
   setStep(1);
   const intro = state.cur.tutorial
-    ? "탐정 도일남, 첫 사건이에요! 왼쪽 <b>의뢰서</b>를 읽고, 오른쪽 위 <b>▶ 실행해서 조사하기</b> 버튼을 눌러 보세요. 실행하면 무엇이 잘못됐는지 단서가 나와요."
+    ? "탐정 도일남, 첫 사건이에요! 먼저 <b>의뢰서</b>(문제 설명)를 읽고, <b>▶ 실행해 보기</b> 버튼을 눌러 보세요. 실행하면 무엇이 잘못됐는지 나와요."
     : pick([
-      "새 사건이에요! 먼저 <b>▶ 실행해서 조사하기</b>로 현장을 살펴봐요.",
+      "새 사건이에요! 먼저 <b>▶ 실행해 보기</b>를 눌러 무슨 일이 생기는지 봐요.",
       "의뢰가 들어왔어요. 실행해서 무슨 일이 벌어지는지 봐요!",
       "탐정 도일남, 출동할 시간이에요. 먼저 코드를 실행해 봐요.",
     ]);
@@ -304,14 +309,14 @@ function sceneHTML(run, expected, explain) {
     } else {
       const d = firstDiff(expected, out);
       const outLines = out.replace(/\n$/, "").split("\n").map((l, i) => `<span class="dl${i === d ? " diffline" : ""}">${esc(l) || " "}</span>`).join("");
-      html += '<div class="compare"><div><div class="label">의뢰인이 원한 결과</div><pre class="out">' + esc(expected) +
+      html += '<div class="compare"><div><div class="label">원래 나와야 할 결과</div><pre class="out">' + esc(expected) +
         '</pre></div><div><div class="label">실제 결과 (처음 달라진 줄 표시)</div><pre class="out">' + outLines + "</pre></div></div>";
     }
   } else {
     if (out) html += '<div class="label">에러가 나기 전까지 출력</div><pre class="out">' + esc(out) + "</pre>";
     const e = run.error;
-    html += '<div class="errbox"><div class="label">목격자 진술 (파이썬 에러 원문)</div><div class="en">' + esc(e.text) + "</div>";
-    if (explain) html += '<div class="ko">🦆 브라운의 통역: <b>' + esc(explain.title) + "</b><br>" + esc(explain.body) + "</div>";
+    html += '<div class="errbox"><div class="label">파이썬이 남긴 에러 (영어 원문)</div><div class="en">' + esc(e.text) + "</div>";
+    if (explain) html += '<div class="ko">🦆 쉽게 말하면: <b>' + esc(explain.title) + "</b><br>" + glossHTML(esc(explain.body)) + "</div>";
     html += "</div>";
   }
   return html;
@@ -331,18 +336,19 @@ async function runCase() {
   if (!cur) return;
   const c = cur.c;
   const run = { ok: !c.error, output: c.actual, error: c.error };
-  recordError(run, c.explain);
+  if (!cur.practice) recordError(run, c.explain);
   $("#scene").innerHTML = sceneHTML(run, c.expected, c.explain);
   cur.errLine = c.error ? c.error.line : null;
   cur.ran = true;
   renderCode(c.code, currentMarks());
+  emit("ran");
   if (cur.step < 3) {
     setStep(3);
     $("#code-view").classList.add("pickable");
     const lead = c.error
-      ? "에러가 났어요! 빨갛게 표시된 줄이 파이썬이 문제를 <b>발견한</b> 곳이에요. 하지만 진짜 범인은 그 줄일 수도, 그 위의 다른 줄일 수도 있어요."
-      : "에러는 없는데 결과가 달라요. 원한 결과와 실제 결과를 비교해 보세요.";
-    say(lead + "<br><br>범인이라고 생각하는 줄을 <b>코드에서 눌러</b> 지목해 주세요.");
+      ? "에러가 났어요! 빨갛게 표시된 줄은 파이썬이 문제를 <b>발견한</b> 곳이에요. 진짜 틀린 줄(범인)은 그 줄일 수도, 그보다 위에 있는 줄일 수도 있어요."
+      : "에러는 없는데 결과가 달라요. 나와야 할 결과와 실제 결과를 비교해 보세요.";
+    say(lead + "<br><br>틀렸다고 생각하는 줄을 <b>코드에서 눌러</b> 주세요.");
   }
 }
 
@@ -360,17 +366,18 @@ function pickLine(n) {
     setStep(4);
     $("#code-view").classList.remove("pickable");
     renderCode(cur.c.code, currentMarks());
-    say("맞아요, <b>" + n + "번째 줄</b>이 범인이에요! 그런데 왜 이 줄이 범인일까요? 아래에서 동기를 골라 주세요.");
-    showMotives();
+    say("맞아요, <b>" + n + "번째 줄</b>이 범인이에요! 왜 틀렸을까요? 아래에서 이유(동기)를 골라 주세요.");
+    showMotives().then(() => emit("picked"));
     return;
   }
   cur.wrongPicks++;
+  emit("wrong-pick", { line: n });
   cur.wrongLines = [...new Set([...(cur.wrongLines || []), n])];
   renderCode(cur.c.code, currentMarks());
   if (cur.errLine === n) {
-    say("에러가 <b>발견된</b> 곳은 여기가 맞아요. 하지만 이 줄은 피해자일지도 몰라요. 이 줄에서 쓰는 값이나 이름이 <b>어디서 왔는지</b> 위로 거슬러 올라가 봐요.");
+    say("에러가 <b>발견된</b> 곳은 여기가 맞아요. 하지만 원인은 다른 줄일 수 있어요. 이 줄에서 쓰는 값이나 이름이 <b>어디서 왔는지</b> 위로 거슬러 올라가 봐요.");
   } else {
-    say(pick(WRONG_RETORTS) + (cur.clue === 0 ? " 막히면 왼쪽 <b>단서함</b>을 열어 봐요." : ""));
+    say(pick(WRONG_RETORTS) + (cur.clue === 0 ? " 막히면 <b>브라운, 단서 줘!</b>를 눌러 힌트를 받아요." : ""));
   }
 }
 
@@ -390,9 +397,10 @@ function chooseMotive(i) {
   const btn = $(`[data-motive="${i}"]`);
   if (m.correct) {
     btn.classList.add("right");
-    goArrest("정확해요! 동기까지 밝혀냈어요. 이제 <b>직접 고쳐서 체포</b>할 차례예요. 아래 편집기에서 범인 줄을 고치고 <b>▶ 고친 코드로 체포하기</b>를 눌러요.");
+    goArrest("정확해요! 이제 <b>직접 고칠</b> 차례예요. 코드에서 틀린 줄을 고치고 <b>▶ 고친 코드 실행하기</b>를 눌러요.");
   } else {
     cur.wrongMotives++;
+    emit("wrong-motive");
     btn.classList.add("no");
     btn.disabled = true;
     say("그건 다른 사건 이야기 같아요. 에러 메시지와 범인 줄을 다시 비교해 봐요.");
@@ -406,32 +414,48 @@ function goArrest(message) {
   $("#editor-wrap").classList.remove("hidden");
   $("#btn-run").classList.add("hidden");
   $("#code-view").classList.add("hidden");
-  $("#code-title").textContent = "직접 고치기 (범인은 " + cur.c.culprits[0] + "번째 줄)";
+  $("#code-title").textContent = "직접 고치기 (" + cur.c.culprits[0] + "번째 줄이 틀렸어요)";
   const ed = $("#editor");
   ed.value = cur.c.code;
   syncGutter(ed, $("#editor-gutter"));
   renderCode(cur.c.code, currentMarks());
   say(message);
-  setTimeout(() => ed.focus(), 50);
+  if (!cur.practice) setTimeout(() => ed.focus(), 50);
+  emit("arrest");
 }
 
 async function checkFix() {
   const cur = state.cur;
   if (!cur || cur.solved) return;
   const code = $("#editor").value;
-  say("체포 작전 중… 고친 코드를 실행해 볼게요.");
+  say("고친 코드를 실행해 볼게요…");
+  emit("checking");
   let res;
   try {
     res = await engine.call({ action: "check", code, expected: cur.c.expected, inputs: cur.prog.inputs || [], files: cur.prog.files || {} });
   } catch (e) {
     say("실행이 너무 오래 걸려서 멈췄어요. 혹시 끝나지 않는 반복을 만들지 않았나요?");
+    emit("fix-fail");
     return;
   }
-  recordError(res.run, res.explain);
+  if (!cur.practice) recordError(res.run, res.explain);
   $("#scene").innerHTML = sceneHTML(res.run, cur.c.expected, res.explain);
-  if (res.solved) { solve(code); return; }
-  if (!res.run.ok) say("아직 범인이 도망 중이에요! 새 에러가 났어요. 아래 현장 기록을 보고 다시 고쳐 봐요.");
-  else say("에러는 사라졌는데 결과가 아직 달라요. 원한 결과와 비교해 보세요.");
+  if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
+  emit("fix-fail");
+  if (!res.run.ok) say("아직 에러가 나요. 아래 <b>실행 결과</b>를 보고 다시 고쳐 봐요.");
+  else say("에러는 사라졌는데 결과가 아직 달라요. 나와야 할 결과와 비교해 보세요.");
+}
+
+// 연습 사건은 기록에 남기지 않는다.
+function solvePractice() {
+  state.cur.solved = true;
+  const p = $("#solved-panel");
+  p.classList.remove("hidden");
+  p.innerHTML = `<h3>연습 사건 해결!</h3>
+    <p>방금 한 순서가 전부예요: <b>읽기 → 실행 → 틀린 줄 → 이유 → 고치기</b>.</p>
+    <div class="editor-actions"><button class="btn primary" data-action="first-case">진짜 첫 사건 맡기</button></div>`;
+  setStep(6);
+  emit("solved");
 }
 
 function solve(code) {
@@ -453,9 +477,9 @@ function solve(code) {
   p.innerHTML = `
     <h3>사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
     <p><b>${esc(cur.c.name)}</b>의 범인을 잡았어요.</p>
-    <div class="label">범인 줄 (사건 코드)</div><div class="fixline before">${esc(bugLine)}</div>
-    <div class="label">원래 코드</div><div class="fixline after">${esc(cur.c.original)}</div>
-    <p><b>오늘의 교훈:</b> ${esc(info.lesson || "")}</p>
+    <div class="label">틀린 줄 (범인)</div><div class="fixline before">${esc(bugLine)}</div>
+    <div class="label">바르게 고친 줄</div><div class="fixline after">${esc(cur.c.original)}</div>
+    <p><b>기억할 것:</b> ${glossHTML(esc(info.lesson || ""))}</p>
     <div class="editor-actions">
       <button class="btn primary" data-action="next-case">다음 사건 받기</button>
       <button class="btn" data-action="same-code">같은 코드로 다른 사건</button>
@@ -472,26 +496,26 @@ function giveClue() {
   const cur = state.cur;
   if (!cur || cur.solved) return;
   const info = state.kinds[cur.c.kind] || {};
-  if (!cur.ran) { say("먼저 <b>▶ 실행해서 조사하기</b>를 눌러 현장을 봐야 단서를 드릴 수 있어요."); return; }
+  if (!cur.ran) { say("먼저 <b>▶ 실행해 보기</b>를 눌러야 단서를 드릴 수 있어요."); return; }
   cur.clue++;
   const list = $("#clue-list");
   if (cur.clue === 1) {
-    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 1</b> · ${esc(info.clue1)}</div>`);
-    say("첫 번째 단서를 단서함에 넣었어요.");
+    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 1</b> · ${glossHTML(esc(info.clue1))}</div>`);
+    say("첫 번째 힌트를 단서함에 넣었어요.");
   } else if (cur.clue === 2) {
-    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 2</b> · ${esc(info.clue2)}</div>`);
+    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 2</b> · ${glossHTML(esc(info.clue2))}</div>`);
     // 범인 근처 줄에 표시
     const n = cur.c.culprits[0];
     cur.hintLines = [Math.max(1, n - 1), n, n + 1];
     renderCode(cur.c.code, currentMarks());
-    say("두 번째 단서예요. 노란 선으로 표시한 세 줄 중에 범인이 있어요.");
+    say("두 번째 단서예요. 파란 선으로 표시한 세 줄 중에 범인이 있어요.");
   } else if (cur.clue === 3) {
     cur.helped = true;
     const n = cur.c.culprits[0];
     list.insertAdjacentHTML("beforeend", `<div class="clue"><b>정답</b> · 범인은 <b>${n}번째 줄</b>이에요. ${esc(info.motive)}.<br>원래 코드: <code>${esc(cur.c.original.trim())}</code></div>`);
     cur.hintLines = [];
-    if (cur.step < 5) goArrest("정답을 알려 드렸어요. 이제 직접 고쳐서 체포해 봐요! 고치는 건 탐정 도일남의 몫이에요.");
-    else $("#code-title").textContent = "직접 고치기 (범인은 " + n + "번째 줄)";
+    if (cur.step < 5) goArrest("정답을 알려 드렸어요. 이제 직접 고쳐 봐요! 고치는 건 탐정 도일남의 몫이에요.");
+    else $("#code-title").textContent = "직접 고치기 (" + n + "번째 줄이 틀렸어요)";
   } else {
     say("더 드릴 단서가 없어요. 단서함의 정답을 보고 편집기에서 고쳐 봐요!");
   }
@@ -662,6 +686,7 @@ function renderJournal() {
 // 10. 에러 사전
 // ------------------------------------------------------------------
 function renderDictionary() {
+  renderTerms();
   const q = ($("#dict-search").value || "").trim().toLowerCase();
   const met = store.data.errorsMet;
   const items = state.errorGuide.filter((g) => {
@@ -691,6 +716,13 @@ function syncGutter(ta, gutter) {
 
 function bindEditor(ta, gutter) {
   ta.addEventListener("input", () => syncGutter(ta, gutter));
+  // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다. 직접 친 따옴표는 파이썬이 읽는 곧은 따옴표로 넣는다.
+  ta.addEventListener("beforeinput", (e) => {
+    if (e.inputType !== "insertText" || !/^[\u2018\u2019\u201c\u201d]$/.test(e.data || "")) return;
+    e.preventDefault();
+    ta.setRangeText(/[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   ta.addEventListener("scroll", () => { gutter.scrollTop = ta.scrollTop; });
   ta.addEventListener("keydown", (e) => {
     if (e.key === "Tab") {
@@ -771,6 +803,7 @@ document.addEventListener("keydown", (e) => {
   try {
     state.programs = await (await fetch("data/programs.json")).json();
   } catch { state.programs = []; }
+  $$("[data-gloss]").forEach((el) => (el.innerHTML = glossHTML(el.innerHTML)));
   route();
   try {
     await engine.ready;

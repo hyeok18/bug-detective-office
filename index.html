@@ -9,7 +9,7 @@
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트">
   <link rel="icon" href="assets/brown-small.png">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -38,10 +38,11 @@
           <div class="term-body">
             <pre class="boot" id="boot"></pre>
             <h1 id="hero-title" data-text="어서 오세요, 탐정 도일남!">어서 오세요, 탐정 도일남!</h1>
-            <p class="lead">저는 조수 <b class="duck-name">브라운</b>이에요. 오늘도 고장 난 파이썬 코드 사건이 들어왔어요.
-              범인 줄을 찾아서, 왜 범인인지 밝히고, 직접 고쳐서 사건을 해결해 주세요.</p>
+            <p class="lead">저는 조수 <b class="duck-name">브라운</b>이에요. 여기는 <b>고장 난 파이썬 코드를 고치며 배우는 곳</b>이에요.
+              틀린 줄(범인)을 찾고, 왜 틀렸는지 고르고, 직접 고치면 사건 해결이에요.</p>
             <div class="hero-actions">
               <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
+              <button class="btn" data-action="practice">처음이라면 연습부터 (1분)</button>
               <button class="btn" data-nav="maker">수업 코드로 사건 만들기</button>
             </div>
           </div>
@@ -52,20 +53,20 @@
         </div>
       </div>
       <div class="how">
-        <div class="how-step"><span>1</span><b>접수</b><p>의뢰 내용과 고장 난 코드를 받아요.</p></div>
-        <div class="how-step"><span>2</span><b>현장 조사</b><p>코드를 실행해 에러와 결과를 살펴요.</p></div>
-        <div class="how-step"><span>3</span><b>지목</b><p>범인이라고 생각하는 줄을 눌러요.</p></div>
-        <div class="how-step"><span>4</span><b>동기</b><p>왜 그 줄이 범인인지 골라요.</p></div>
-        <div class="how-step"><span>5</span><b>체포</b><p>직접 고쳐서 실행하면 해결!</p></div>
+        <div class="how-step"><span>1</span><b>접수</b><em>문제 읽기</em><p data-gloss>고장 난 코드와, 원래 나와야 할 결과를 받아요.</p></div>
+        <div class="how-step"><span>2</span><b>조사</b><em>실행해 보기</em><p data-gloss>실행 버튼을 눌러 에러가 나는지 봐요.</p></div>
+        <div class="how-step"><span>3</span><b>지목</b><em>틀린 줄 고르기</em><p data-gloss>틀린 것 같은 줄(범인)을 눌러요.</p></div>
+        <div class="how-step"><span>4</span><b>동기</b><em>틀린 이유 고르기</em><p data-gloss>왜 틀렸는지 보기 세 개 중에 골라요.</p></div>
+        <div class="how-step"><span>5</span><b>체포</b><em>고쳐서 실행하기</em><p data-gloss>직접 고쳐서 결과가 맞으면 해결!</p></div>
       </div>
-      <p class="note">막히면 언제든 브라운에게 단서를 달라고 하세요. 정답을 봐도 벌점은 없어요.
+      <p class="note">막히면 언제든 브라운에게 단서(힌트)를 달라고 하세요. 정답을 봐도 벌점은 없어요.
         대신 같은 종류의 사건이 나중에 다시 찾아와요.</p>
     </section>
 
     <!-- 사건 고르기 -->
     <section id="view-cases" class="view">
       <h2>사건 받기</h2>
-      <p class="sub">개념을 고르면 그 개념의 코드로 사건이 만들어져요. 많이 틀린 실수일수록 더 자주 나와요.</p>
+      <p class="sub">배우고 싶은 개념을 고르면 문제(사건)가 나와요. 많이 틀린 실수일수록 더 자주 나와요.</p>
       <div class="concept-actions">
         <button class="btn primary" data-action="random-case">아무 사건이나 받기</button>
         <button class="btn" data-action="weak-case">약점 사건 받기</button>
@@ -83,7 +84,7 @@
           <h2 id="case-title"></h2>
         </div>
         <ol class="steps" id="case-steps">
-          <li data-step="1">접수</li><li data-step="2">조사</li><li data-step="3">지목</li><li data-step="4">동기</li><li data-step="5">체포</li>
+          <li data-step="1"><span>접수</span><small>문제 읽기</small></li><li data-step="2"><span>조사</span><small>실행해 보기</small></li><li data-step="3"><span>지목</span><small>틀린 줄 고르기</small></li><li data-step="4"><span>동기</span><small>이유 고르기</small></li><li data-step="5"><span>체포</span><small>고쳐서 실행</small></li>
         </ol>
       </div>
 
@@ -94,15 +95,15 @@
             <div class="bubble" id="brown-say"></div>
           </div>
           <div class="panel" id="request-panel">
-            <h4>의뢰서</h4>
+            <h4>의뢰서 <i>문제 설명</i></h4>
             <p id="case-story"></p>
             <div id="expected-wrap" class="hidden">
-              <div class="label">의뢰인이 원한 결과</div>
+              <div class="label">원래 나와야 할 결과</div>
               <pre id="case-expected" class="out"></pre>
             </div>
           </div>
           <div class="panel" id="clue-panel">
-            <h4>단서함</h4>
+            <h4>단서함 <i>힌트</i></h4>
             <div id="clue-list"></div>
             <button class="btn small" data-action="clue">브라운, 단서 줘!</button>
           </div>
@@ -111,9 +112,9 @@
         <div class="case-right">
           <div class="panel code-panel">
             <div class="panel-bar">
-              <h4 id="code-title">사건 코드</h4>
+              <h4 id="code-title">사건 코드 <i>고장 난 코드</i></h4>
               <div class="bar-actions">
-                <button class="btn small" data-action="run-case" id="btn-run">▶ 실행해서 조사하기</button>
+                <button class="btn small" data-action="run-case" id="btn-run">▶ 실행해 보기</button>
               </div>
             </div>
             <div id="code-view" class="code-view"></div>
@@ -123,17 +124,17 @@
                 <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
               </div>
               <div class="editor-actions">
-                <button class="btn primary" data-action="check-fix">▶ 고친 코드로 체포하기</button>
+                <button class="btn primary" data-action="check-fix">▶ 고친 코드 실행하기</button>
                 <button class="btn small ghost" data-action="reset-editor">처음 코드로 되돌리기</button>
               </div>
             </div>
           </div>
           <div class="panel" id="scene-panel">
-            <h4>현장 기록</h4>
+            <h4>현장 기록 <i>실행 결과</i></h4>
             <div id="scene"><p class="muted">아직 실행하지 않았어요. 실행 버튼을 눌러 조사를 시작해요.</p></div>
           </div>
           <div class="panel hidden" id="motive-panel">
-            <h4>동기 밝히기: 왜 이 줄이 범인일까요?</h4>
+            <h4>동기 밝히기 <i>이 줄은 왜 틀렸을까요?</i></h4>
             <div id="motive-options" class="options"></div>
           </div>
           <div class="panel hidden solved" id="solved-panel"></div>
@@ -203,6 +204,9 @@
       <p class="sub">파이썬 에러 메시지를 한국어로 풀어 둔 사전이에요. 사건에서 만난 에러는 <span class="met-dot"></span> 표시가 붙어요.</p>
       <input id="dict-search" type="search" placeholder="에러 메시지를 붙여 넣거나 검색해 보세요 (예: expected ':')">
       <div id="dict-list"></div>
+      <h3 class="terms-title">낱말 풀이</h3>
+      <p class="sub">코딩 낱말과 이 사무소에서 쓰는 탐정 말을 쉽게 풀었어요. 다른 화면에서도 점선 밑줄이 있는 낱말을 누르면 뜻이 나와요.</p>
+      <div id="term-list"></div>
     </section>
 
     <!-- 해커 놀이터 -->
@@ -221,25 +225,39 @@
     </section>
   </main>
 
-  <!-- 처음 방문 튜토리얼 -->
-  <div class="tour hidden" id="tour" role="dialog" aria-modal="true" aria-label="사용법 안내">
+  <!-- 처음 방문: 연습부터 할지 고르기 -->
+  <div class="tour hidden" id="tour" role="dialog" aria-modal="true" aria-label="처음 오셨나요?">
     <div class="tour-inner">
       <img class="tour-duck duck" src="assets/brown.png" alt="브라운">
       <div>
-        <div class="tour-count" id="tour-count"></div>
-        <h3 id="tour-title"></h3>
+        <h3>안녕하세요, 브라운이에요!</h3>
         <div class="tour-body" id="tour-body"></div>
-        <pre class="tour-demo" id="tour-demo"></pre>
-        <div class="tour-nav">
-          <button class="btn ghost" data-action="tour-prev" id="tour-prev">이전</button>
-          <button class="btn primary" data-action="tour-next" id="tour-next">다음</button>
-          <button class="btn ghost" data-action="tour-skip">건너뛰기</button>
-          <span class="tour-dots" id="tour-dots"></span>
+        <div class="tour-choice">
+          <button class="btn primary" data-action="practice" id="tour-first">코딩이 처음이에요</button>
+          <p>1분짜리 연습 문제를 저랑 같이 풀어요.</p>
+          <button class="btn" data-action="tour-known">조금 해 봤어요</button>
+          <p>바로 첫 사건으로 가요.</p>
+          <button class="btn ghost" data-action="tour-skip">그냥 둘러볼게요</button>
         </div>
-        <div class="tour-hint">Enter 다음 · ← 이전 · Esc 닫기 · 글자가 찍히는 중에 누르면 바로 다 보여요</div>
       </div>
     </div>
   </div>
+
+  <!-- 연습 사건 길잡이: 눌러야 할 곳만 밝게 비춘다 -->
+  <div class="coach-hole hidden" id="coach-hole" aria-hidden="true"></div>
+  <div class="coach hidden" id="coach" role="status">
+    <img src="assets/brown-small.png" alt="브라운">
+    <div>
+      <div class="coach-count" id="coach-count"></div>
+      <div class="coach-text" id="coach-text"></div>
+      <div class="coach-nav">
+        <button class="btn primary small" data-action="coach-next" id="coach-next">다음</button>
+        <button class="btn ghost small" data-action="coach-skip" id="coach-skip">연습 그만하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="gloss-pop hidden" id="gloss-pop" role="tooltip"></div>
 
   <button class="mute-btn" id="mute-btn" type="button" aria-pressed="false" title="꽥 소리 켜고 끄기">🔊 소리 켜짐</button>
 
@@ -248,7 +266,8 @@
   </footer>
 
   <script src="quack.js?v=8"></script>
-  <script src="app.js?v=6"></script>
-  <script src="extras.js?v=9"></script>
+  <script src="glossary.js?v=1"></script>
+  <script src="app.js?v=7"></script>
+  <script src="extras.js?v=10"></script>
 </body>
 </html>

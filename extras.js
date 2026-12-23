@@ -2,90 +2,132 @@
 // app.js 다음에 불러온다. ($, $$, store, typeInto, engine, show 를 함께 쓴다.)
 
 // ------------------------------------------------------------------
-// 1. 처음 방문 튜토리얼
+// 1. 처음 방문: 연습 사건 (읽는 설명 대신 한 번에 한 가지씩 직접 해 본다)
 // ------------------------------------------------------------------
 const TOUR_KEY = "bug-detective-office-tour-v1";
-const TOUR = [
-  {
-    title: "어서 오세요, 탐정 도일남!",
-    body: "저는 조수 <b>브라운</b>이에요. 이 사무소에는 <b>고장 난 파이썬 코드</b>가 사건으로 들어와요.<br>코드 어딘가에 <b>범인 줄</b>이 딱 하나 숨어 있어요. 그 줄을 찾아서 고치면 사건 해결이에요.",
-    demo: "",
-  },
-  {
-    title: "1. 접수 → 2. 조사",
-    body: "사건을 받으면 먼저 <code>▶ 실행해서 조사하기</code>를 눌러요.<br>파이썬이 남긴 <b>영어 에러 원문</b>과, 제가 옮긴 <b>한국어 통역</b>이 같이 나와요. 영어 에러가 무서워도 괜찮아요.",
-    demo: '<span class="d"> 3 </span>  for score in scores\n<span class="d">   </span>  <span class="r">SyntaxError: expected \':\'</span>\n<span class="d">   </span>  🦆 콜론(:)이 빠졌어요',
-  },
-  {
-    title: "3. 지목",
-    body: "범인이라고 생각하는 <b>줄을 눌러서</b> 지목해요.<br>조심! 에러가 가리키는 줄이 늘 범인은 아니에요. 2단계 사건은 에러 없이 <b>결과만 틀려요</b>. 그때는 <b>의뢰인이 원한 결과</b>와 비교해 보세요.",
-    demo: '<span class="d"> 1 </span>  total = 0\n<span class="x"><span class="d"> 2 </span>  for i in range(1, 10):</span>   ← 여기다!\n<span class="d"> 3 </span>      total += i',
-  },
-  {
-    title: "4. 동기 → 5. 체포",
-    body: "범인을 맞히면 <b>왜 그 줄이 범인인지</b> 보기에서 골라요. 이게 '이 줄이 왜 필요한지' 연습이에요.<br>마지막으로 코드를 <b>직접 고쳐서 실행</b>하면 체포 완료! 고친 줄이 정답과 달라도, 결과만 맞으면 인정해요.",
-    demo: '<span class="r">- elif score >= 80</span>\n<span>+ elif score >= 80:</span>\n<span class="d">  [ CASE CLOSED ]</span>',
-  },
-  {
-    title: "막히면 브라운에게",
-    body: "<code>브라운, 단서 줘!</code>를 누르면 단서가 <b>세 번</b>까지 나와요. 마지막은 정답이에요.<br>정답을 봐도 벌점은 없어요. 대신 그 종류의 실수는 <b>나중에 다시 사건으로 찾아와요</b>. 많이 틀린 실수일수록 더 자주 나와요.",
-    demo: "",
-  },
-  {
-    title: "수업 코드로 내 사건 만들기",
-    body: "<b>내 코드로 사건 만들기</b>에 교수님 PPT나 실습 코드를 붙여 넣으면, 제가 그 코드에 실수를 몰래 심어서 새 사건을 만들어요.<br><b>수사 일지</b>에서 내 약점을, <b>에러 사전</b>에서 에러 뜻을 찾을 수 있어요. 아, 그리고 메뉴 끝의 <code>~$ terminal</code>은… 비밀이에요.",
-    demo: "",
-  },
-];
-let tourIdx = 0;
-function openTour(i = 0) {
-  tourIdx = i;
+function openTour() {
+  endCoach();
   $("#tour").classList.remove("hidden");
-  renderTour();
-  $("#tour-next").focus();
+  typeInto($("#tour-body"), "여기서는 <b>고장 난 파이썬 코드</b>를 고치면서 배워요.<br>코딩, 해 본 적 있으세요?", 120);
+  $("#tour-first").focus();
 }
 function closeTour() {
   $("#tour").classList.add("hidden");
   localStorage.setItem(TOUR_KEY, "1");
 }
-function renderTour() {
-  const t = TOUR[tourIdx], last = tourIdx === TOUR.length - 1;
-  $("#tour-count").innerHTML = `brown@office:~$ ./guide --step <b>${tourIdx + 1}</b>/${TOUR.length}`;
-  $("#tour-title").textContent = t.title;
-  typeInto($("#tour-body"), t.body, 120);
-  $("#tour-demo").innerHTML = t.demo;
-  $("#tour-demo").classList.toggle("hidden", !t.demo);
-  $("#tour-prev").classList.toggle("hidden", tourIdx === 0);
-  $("#tour-next").textContent = last ? "첫 사건 맡기" : "다음";
-  $("#tour-dots").innerHTML = TOUR.map((_, k) => `<span class="${k === tourIdx ? "on" : ""}">■</span>`).join("");
-}
-function tourNext() {
-  const body = $("#tour-body");
-  if (body.classList.contains("typing")) { body.click(); return; } // 찍히는 중이면 먼저 다 보여 주기
-  if (tourIdx < TOUR.length - 1) { tourIdx++; renderTour(); return; }
+
+// 엔진을 기다리지 않고 바로 시작하도록, 실행 결과를 미리 적어 둔 가장 쉬운 사건.
+const PRACTICE_PROG = {
+  id: "practice", title: "연습 사건: 인사가 안 나와요", concept: "연습", client: "브라운", inputs: [],
+  story: "화면에 인사 두 줄이 나와야 하는데, 실행하면 멈춰 버려요.",
+  code: 'print("안녕하세요")\nprint("반가워요")\n',
+};
+const PRACTICE_CASE = {
+  kind: "quote_pair", name: "연습 사건", concept: "연습", level: 1, culprits: [1],
+  code: 'print("안녕하세요)\nprint("반가워요")\n', original: 'print("안녕하세요")',
+  expected: "안녕하세요\n반가워요\n", actual: "",
+  error: {
+    type: "SyntaxError", message: "unterminated string literal (detected at line 1)", line: 1,
+    text: 'File "<사건 코드>", line 1\nSyntaxError: unterminated string literal (detected at line 1)',
+  },
+  explain: { title: "문자열이 끝나지 않았어요", body: "따옴표를 열고 닫지 않았어요." },
+};
+const PRACTICE_MOTIVES = [
+  { text: "줄이 너무 길어서", correct: false },
+  { text: '글자를 여는 따옴표(")는 있는데 닫는 따옴표(")가 없어서', correct: true },
+  { text: "한글을 써서", correct: false },
+];
+
+// target: 비출 곳, wait: 이 일이 일어나면 다음으로(없으면 '다음' 버튼), retry: 틀렸을 때 할 말
+const COACH = [
+  { target: "#request-panel", text: "문제 설명이에요. <b>원래 나와야 할 결과</b>처럼 나오게 고치면 돼요." },
+  { target: "#btn-run", text: "코드가 고장 났대요. 일단 이 버튼을 눌러 <b>실행</b>해 볼까요?", wait: "ran" },
+  { target: "#scene-panel", text: "빨간 영어가 <b>에러</b>예요. 파이썬이 '못 읽겠어요' 하고 멈춘 거예요. 영어는 몰라도 돼요. 바로 아래에 제가 쉽게 풀어 놨어요." },
+  { target: "#code-view", text: "두 줄을 비교해 보세요. 어느 줄이 틀렸을까요? <b>그 줄을 눌러 보세요.</b>", wait: "picked",
+    retry: { "wrong-pick": "그 줄은 멀쩡해요! 따옴표(\") 개수를 세어 보세요. 한쪽에만 있는 줄이 있어요." } },
+  { target: "#motive-panel", text: "맞아요! 그럼 <b>왜</b> 틀렸을까요? 하나 골라 보세요.", wait: "arrest",
+    retry: { "wrong-motive": "그건 괜찮아요. 따옴표는 항상 두 개가 한 쌍이에요. 다시 골라 볼까요?" } },
+  { target: "#editor-wrap", text: "이제 직접 고쳐요. 첫 줄의 <code>요</code> 바로 뒤에 <code>\"</code>를 하나 넣고, <b>▶ 고친 코드 실행하기</b>를 눌러요.", wait: "solved",
+    retry: { checking: "실행해 보는 중이에요…", "fix-fail": "거의 다 왔어요! 첫 줄이 <code>print(\"안녕하세요\")</code> 와 똑같은지 비교해 보세요." } },
+  { target: "#solved-panel", text: "해결! 이게 전부예요. 진짜 사건에서 막히면 <b>브라운, 단서 줘!</b>를 누르세요. 점선 밑줄이 있는 낱말은 누르면 뜻이 나와요.", last: true },
+];
+const coach = { on: false, i: 0, raf: 0 };
+
+function startPractice() {
   closeTour();
-  document.querySelector('[data-action="first-case"]')?.click();
+  openCase(PRACTICE_PROG, PRACTICE_CASE, { practice: true });
+  state.cur.motives = PRACTICE_MOTIVES;
+  coach.on = true;
+  $("#coach").classList.remove("hidden");
+  $("#coach-hole").classList.remove("hidden");
+  coachStep(0);
+  cancelAnimationFrame(coach.raf);
+  coachPlace();
 }
-function tourPrev() { if (tourIdx > 0) { tourIdx--; renderTour(); } }
+function endCoach() {
+  coach.on = false;
+  cancelAnimationFrame(coach.raf);
+  $("#coach").classList.add("hidden");
+  $("#coach-hole").classList.add("hidden");
+}
+function coachStep(i) {
+  coach.i = i;
+  const s = COACH[i];
+  $("#coach-count").textContent = `${i + 1} / ${COACH.length}`;
+  $("#coach-text").innerHTML = s.text;
+  $("#coach-next").classList.toggle("hidden", !!s.wait);
+  $("#coach-next").textContent = s.last ? "진짜 첫 사건 맡기" : "다음";
+  $("#coach-skip").textContent = s.last ? "나중에 할게요" : "연습 그만하기";
+  $(s.target).scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+}
+// 비추는 구멍과 말을 대상 옆에 붙인다. 화면이 움직여도 따라가도록 매 프레임 맞춘다.
+function coachPlace() {
+  if (!coach.on) return;
+  coach.raf = requestAnimationFrame(coachPlace);
+  const r = $(COACH[coach.i].target).getBoundingClientRect();
+  const hole = $("#coach-hole"), box = $("#coach");
+  const vw = document.documentElement.clientWidth, vh = window.visualViewport ? visualViewport.height : innerHeight;
+  const pad = 8, bh = box.offsetHeight, bw = box.offsetWidth;
+  hole.style.left = r.left - pad + "px"; hole.style.top = r.top - pad + "px";
+  hole.style.width = r.width + pad * 2 + "px"; hole.style.height = r.height + pad * 2 + "px";
+  const below = r.bottom + 20, above = r.top - bh - 20;
+  const top = below + bh <= vh - 8 ? below : above >= 8 ? above : vh - bh - 8;
+  box.style.top = top + "px";
+  box.style.left = Math.max(10, Math.min(r.left, vw - bw - 10)) + "px";
+}
+for (const type of ["ran", "picked", "arrest", "solved", "wrong-pick", "wrong-motive", "checking", "fix-fail"]) {
+  document.addEventListener("bdo:" + type, () => {
+    if (!coach.on) return;
+    const s = COACH[coach.i];
+    if (s.wait === type) coachStep(coach.i + 1);
+    else if (s.retry && s.retry[type]) $("#coach-text").innerHTML = s.retry[type];
+  });
+}
+document.addEventListener("bdo:view", (e) => { if (e.detail.view !== "case") endCoach(); });
 
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-action]");
   if (!t) return;
   const a = t.dataset.action;
-  if (a === "tour") { e.preventDefault(); openTour(0); }
-  else if (a === "tour-next") tourNext();
-  else if (a === "tour-prev") tourPrev();
+  if (a === "tour") { e.preventDefault(); openTour(); }
+  else if (a === "practice") startPractice();
+  else if (a === "tour-known") { closeTour(); $('.hero-actions [data-action="first-case"]').click(); }
   else if (a === "tour-skip") closeTour();
+  else if (a === "first-case") endCoach();
+  else if (a === "coach-next") {
+    if (COACH[coach.i].last) { endCoach(); $('.hero-actions [data-action="first-case"]').click(); }
+    else coachStep(coach.i + 1);
+  }
+  else if (a === "coach-skip") { endCoach(); location.hash = "home"; }
 });
 document.addEventListener("keydown", (e) => {
-  if ($("#tour").classList.contains("hidden")) return;
-  if (e.key === "Escape") closeTour();
-  else if (e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); tourNext(); }
-  else if (e.key === "ArrowLeft") tourPrev();
+  if (e.key !== "Escape") return;
+  if (!$("#tour").classList.contains("hidden")) closeTour();
+  else if (coach.on) endCoach();
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if (!localStorage.getItem(TOUR_KEY) && !h.startsWith("share=") && h !== "hack") setTimeout(() => openTour(0), 600);
+  if (!localStorage.getItem(TOUR_KEY) && !h.startsWith("share=") && h !== "hack") setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------

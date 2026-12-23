@@ -183,9 +183,9 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
 .tag.lv2 { color: var(--cyan); }
 #case-title { color: #fff; text-shadow: none; font-family: var(--sans); font-size: 26px; }
 #case-title::before { content: "CASE> "; font-family: var(--mono); color: var(--neon); }
-.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0; counter-reset: st; align-items: center; }
+.steps { display: flex; gap: 16px; list-style: none; padding: 0; margin: 0; counter-reset: st; align-items: center; }
 .steps li { counter-increment: st; font-size: 12.5px; font-weight: 700; color: var(--dim); }
-.steps li + li::before { content: "──"; color: var(--line); margin-right: 6px; }
+.steps li small { display: block; font-family: var(--sans); font-weight: 500; font-size: 11.5px; }
 .steps li::after { content: ""; }
 .steps li.done { color: var(--neon); }
 .steps li.now { color: #021006; background: var(--neon); padding: 1px 6px; box-shadow: var(--neon-glow); }
@@ -314,20 +314,46 @@ table.jt th { font-size: 12px; color: var(--muted); font-weight: 700; }
   animation: flicker .4s ease-out; }
 .tour-inner { display: grid; grid-template-columns: 220px 1fr; gap: 36px; align-items: center; max-width: 900px; width: 100%; }
 .tour-duck { width: 220px; height: 220px; filter: drop-shadow(0 0 18px rgba(255, 210, 63, .35)); animation: bob 3.4s ease-in-out infinite; }
-.tour-count { font-size: 12px; color: var(--dim); margin-bottom: 8px; }
-.tour-count b { color: var(--neon); }
 .tour h3 { font-size: 26px; color: var(--neon); text-shadow: var(--neon-glow); margin-bottom: 14px; }
 .tour-body { font-family: var(--sans); font-size: 16px; color: #fff3c4; min-height: 7.5em; border-left: 2px solid var(--duck); padding-left: 16px; }
 .tour-body b { color: var(--duck); }
 .tour-body code { font-family: var(--mono); color: var(--neon); }
-.tour-demo { font-family: var(--mono); font-size: 14px; color: var(--code-ink); margin: 16px 0 0; white-space: pre; line-height: 1.8; }
-.tour-demo .x { background: linear-gradient(90deg, rgba(255, 79, 94, .22), transparent); border-left: 2px solid var(--bad); display: inline-block; padding-right: 60px; }
-.tour-demo .r { color: var(--bad); }
-.tour-demo .d { color: var(--dim); }
-.tour-nav { display: flex; gap: 0; margin-top: 22px; align-items: center; }
-.tour-dots { margin-left: auto; color: var(--dim); letter-spacing: 4px; font-size: 12px; }
-.tour-dots .on { color: var(--neon); }
-.tour-hint { font-size: 11.5px; color: var(--dim); margin-top: 10px; }
+.tour-choice { margin-top: 22px; }
+.tour-choice .btn { font-size: 17px; }
+.tour-choice .btn.ghost { font-size: 14px; }
+.tour-choice p { margin: 0 0 14px 20px; color: var(--muted); font-size: 14px; }
+
+/* ── 연습 사건 길잡이 ── */
+.coach-hole { position: fixed; z-index: 40; pointer-events: none; border-radius: 6px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .74), 0 0 26px 2px rgba(255, 210, 63, .35); }
+.coach { position: fixed; z-index: 41; display: flex; gap: 12px; align-items: flex-start; width: min(460px, calc(100vw - 20px));
+  background: var(--bg); border-left: 3px solid var(--duck); padding: 10px 12px 10px 14px; }
+.coach img { width: 52px; height: 52px; flex: none; }
+.coach-count { font-size: 11px; color: var(--duck); }
+.coach-text { font-family: var(--sans); font-size: 16px; color: #fff3c4; line-height: 1.6; text-wrap: pretty; }
+.coach-text b { color: var(--duck); }
+.coach-text code { font-family: var(--mono); color: var(--neon); }
+.coach-nav { margin-top: 6px; }
+/* 연습 중에는 길잡이만 말한다 */
+body.practice .brown-box, body.practice #clue-panel { display: none; }
+
+/* ── 낱말 뜻 보기 ── */
+.gl { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer;
+  text-decoration: underline dotted; text-decoration-color: var(--cyan); text-underline-offset: 4px; }
+.gl:hover, .gl:focus-visible { color: var(--cyan); outline: none; }
+body.gloss-new .gl { animation: glowGl 1.6s ease-in-out 3; }
+@keyframes glowGl { 50% { color: var(--cyan); text-shadow: 0 0 8px rgba(94, 231, 255, .8); } }
+.gloss-pop { position: fixed; z-index: 70; max-width: min(340px, calc(100vw - 20px)); background: var(--bg); border-left: 3px solid var(--cyan);
+  padding: 10px 14px; font-family: var(--sans); font-size: 14.5px; line-height: 1.6; box-shadow: 0 6px 40px 20px rgba(0, 0, 0, .8); }
+.gloss-pop b { color: var(--cyan); }
+.gloss-pop code, .term code { font-family: var(--mono); color: var(--neon); white-space: pre-wrap; }
+.terms-title { margin-top: 44px; }
+.term { padding: 10px 0; border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.term b { margin-right: 10px; }
+
+/* 탐정 말 옆에 붙는 쉬운 말 */
+h4 i { font-style: normal; font-family: var(--sans); font-weight: 500; letter-spacing: 0; color: var(--ink); margin-left: 6px; text-transform: none; }
+.how-step em { display: block; font-style: normal; font-family: var(--sans); font-size: 14px; color: var(--neon); }
 
 /* ── 해커 놀이터 ── */
 body.hack-mode .topbar, body.hack-mode .foot, body.hack-mode .engine-status { display: none; }
@@ -424,9 +450,11 @@ body.hack-mode .mute-btn { bottom: 8px; }
   .tour-duck { width: 110px; height: 110px; justify-self: center; }
   .tour h3 { font-size: 22px; }
   .tour-body { font-size: 15px; min-height: 0; }
-  .tour-demo { font-size: 12px; overflow-x: auto; }
-  .tour-nav { flex-wrap: wrap; gap: 6px 0; }
-  .tour-dots, .tour-hint { display: none; }
+  .steps { gap: 10px; width: 100%; justify-content: space-between; }
+  .steps li small { font-size: 10.5px; }
+  .coach { padding: 8px 10px; gap: 8px; }
+  .coach img { width: 40px; height: 40px; }
+  .coach-text { font-size: 15px; }
   /* 코드: 휴대폰에서는 글씨와 줄 번호 칸을 줄인다. 줄바꿈은 하지 않는다(들여쓰기가 곧 문법이라서). */
   .code-view, .gutter, .editor textarea { font-size: 13px; line-height: 1.75; }
   .code-line .ln { width: 28px; padding-right: 10px; }
