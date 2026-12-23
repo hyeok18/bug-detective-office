@@ -412,7 +412,7 @@ function renderMute() {
 $("#mute-btn").addEventListener("click", () => { muted = !muted; localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
 renderMute();
 // 사이트에서 쓰는 꽥 소리 (quack.js 의 QUACK_PRESETS 중 하나)
-const QUACK_DEFAULT = "A";
+const QUACK_DEFAULT = "now";
 function quackSound() {
   if (muted) return;
   try {

@@ -32,8 +32,9 @@
   <h1>브라운 꽥 소리 시안</h1>
   <p class="sub">하나씩 눌러서 들어 보세요. 마음에 드는 알파벳을 알려 주면 사이트 소리를 그걸로 바꿔요. 휴대폰 무음 모드는 꺼 주세요.</p>
   <div id="list"></div>
+  <details style="margin-top:26px"><summary style="color:#6f9c7c;cursor:pointer">지난 시안 (A~E)</summary><div id="old"></div></details>
   <p class="tip">같은 시안도 누를 때마다 음높이가 <b>살짝씩</b> 달라요. 실제 사이트에서도 그렇게 나와요.</p>
-  <script src="quack.js?v=6"></script>
+  <script src="quack.js?v=7"></script>
   <script>
     let ctx = null;
     const list = document.getElementById("list"), duck = document.getElementById("duck");
@@ -48,7 +49,7 @@
         document.querySelectorAll(".opt").forEach((o) => o.classList.toggle("on", o === b));
         duck.classList.remove("q"); void duck.offsetWidth; duck.classList.add("q");
       });
-      list.appendChild(b);
+      (p.group === "old" ? document.getElementById("old") : list).appendChild(b);
     }
   </script>
 </body>
