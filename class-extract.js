@@ -174,6 +174,21 @@ function pdfLines(items) {
   return blocks.flatMap((b, i) => b.lines.map((s) => ({ x: s.x, bodyX: s.bodyX, unit: s.unit, size: s.size, text: s.text.trimEnd(), block: i })));
 }
 
+// 쪽 넓이의 12%가 넘는 그림이 있으면 코드 캡처일 수 있다.
+async function hasBigImage(pdfjs, page) {
+  const { fnArray, argsArray } = await page.getOperatorList(), O = pdfjs.OPS;
+  const [, , pw, ph] = page.view;
+  let m = [1, 0, 0, 1], stack = [];
+  for (let i = 0; i < fnArray.length; i++) {
+    const f = fnArray[i], a = argsArray[i];
+    if (f === O.save) stack.push(m);
+    else if (f === O.restore) m = stack.pop() || [1, 0, 0, 1];
+    else if (f === O.transform) m = [m[0] * a[0] + m[2] * a[1], m[1] * a[0] + m[3] * a[1], m[0] * a[2] + m[2] * a[3], m[1] * a[2] + m[3] * a[3]];
+    else if ((f === O.paintImageXObject || f === O.paintInlineImageXObject) && Math.abs(m[0] * m[3] - m[1] * m[2]) > pw * ph * 0.12) return true;
+  }
+  return false;
+}
+
 async function readPdf(file, onStep) {
   const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({
@@ -186,7 +201,8 @@ async function readPdf(file, onStep) {
     const p = await doc.getPage(n);
     const lines = pdfLines((await p.getTextContent()).items);
     const big = Math.max(0, ...lines.map((l) => l.size));
-    pages.push({ n, title: lines.find((l) => l.size >= big * 0.95)?.text.trim() || "", lines, scan: lines.reduce((a, l) => a + l.text.length, 0) < 15 });
+    pages.push({ n, title: lines.find((l) => l.size >= big * 0.95)?.text.trim() || "", lines,
+      scan: lines.reduce((a, l) => a + l.text.length, 0) < 15, figure: await hasBigImage(pdfjs, p) });
     p.cleanup();
   }
   return { pages, doc };
@@ -306,26 +322,164 @@ function guessWeek(name, pages, loose) {
 // 7. 입구
 // ------------------------------------------------------------------
 class ReadError extends Error {}
+const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "heic", "heif"];
+const PICTURE_LIMIT = 30; // 그림 하나에 1~5초가 걸려서, 한 파일에서 이만큼만 읽는다
+
+// 그림들을 차례로 읽어 글자는 그 쪽에 더하고, 찾은 코드는 비교할 수 있게 원본 그림과 함께 돌려준다.
+async function readPictures(jobs, snippets, onStep) {
+  const seen = new Set(snippets.map((s) => s.code.replace(/\s+/g, "")));
+  let n = 0;
+  for (const { page, image } of jobs.slice(0, PICTURE_LIMIT)) {
+    n++;
+    onStep?.(`사진 속 글자 읽는 중 ${n} / ${Math.min(jobs.length, PICTURE_LIMIT)}${ocrReady ? "" : " (처음 한 번은 읽는 도구를 받느라 조금 걸려요)"}`);
+    try {
+      const src = await image(), lines = await ocrLines(src);
+      const start = 1000 * (n + 1);
+      page.lines.push(...lines.map((l) => ({ ...l, block: start + l.block })));
+      const found = findSnippets([{ n: page.n, lines }]).filter((s) => !seen.has(s.code.replace(/\s+/g, "")));
+      if (!found.length) continue;
+      const blob = src instanceof Blob ? src : await new Promise((ok) => src.toBlob(ok, "image/jpeg", 0.8));
+      const url = URL.createObjectURL(blob);
+      for (const s of found) { seen.add(s.code.replace(/\s+/g, "")); snippets.push({ ...s, photo: url, open: true }); }
+    } catch (e) { console.warn("그림 읽기 실패", e); }
+  }
+  snippets.sort((a, b) => a.page - b.page);
+  return { snippets, skipped: Math.max(0, jobs.length - PICTURE_LIMIT) };
+}
 async function readMaterial(file, onStep) {
   const ext = (file.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || "";
   const base = { name: file.name.normalize("NFC"), kind: ext, file };
   try {
     if (ext === "pdf") {
       const { pages, doc } = await readPdf(file, onStep);
-      return { ...base, doc, pages, snippets: findSnippets(pages) };
+      const snippets = findSnippets(pages);
+      const todo = pages.filter((p) => p.scan || (p.figure && !snippets.some((s) => s.page === p.n)));
+      const jobs = todo.map((page) => ({ page, image: () => pdfPageImage(doc, page.n) }));
+      return { ...base, doc, pages, ...(await readPictures(jobs, snippets, onStep)) };
     }
     if (ext === "pptx") {
       const { pages } = await readPptx(file, onStep);
-      return { ...base, pages, snippets: findSnippets(pages) };
+      const jobs = pages.flatMap((page) => page.images.map((blob) => ({ page, image: async () => blob })));
+      return { ...base, pages, ...(await readPictures(jobs, findSnippets(pages), onStep)) };
+    }
+    if (IMAGE_EXT.includes(ext) || file.type.startsWith("image/")) {
+      try { (await createImageBitmap(file)).close(); }
+      catch { throw new ReadError("이 사진 형식은 여기서 열 수 없어요. 화면을 <b>캡처</b>하거나 JPG로 바꿔서 넣어 주세요."); }
+      const page = { n: 1, title: "", lines: [] };
+      const r = await readPictures([{ page, image: async () => file }], [], onStep);
+      page.title = page.lines.find((l) => lineKind(l.text) === "text")?.text || "";
+      return { ...base, kind: "photo", pages: [page], ...r };
     }
     if (ext === "ipynb") return { ...base, ...(await readNotebook(file)) };
     if (ext === "py") return { ...base, pages: [], snippets: [{ page: 1, code: (await file.text()).replace(/\r\n?/g, "\n").trimEnd() + "\n" }] };
   } catch (e) {
+    if (e instanceof ReadError) throw e;
     if (e.name === "PasswordException") throw new ReadError("비밀번호가 걸린 PDF예요. 비밀번호를 풀어서 다시 저장한 뒤 넣어 주세요.");
     console.warn(e);
     throw new ReadError("파일을 읽지 못했어요. 파일이 깨졌거나 형식이 다를 수 있어요.");
   }
   if (ext === "ppt") throw new ReadError("옛날 PPT(.ppt)는 읽을 수 없어요. 파워포인트에서 <b>다른 이름으로 저장 → PDF</b>로 바꿔서 넣어 주세요.");
   if (ext === "hwp" || ext === "hwpx" || ext === "doc" || ext === "docx") throw new ReadError("이 문서는 <b>PDF로 저장</b>해서 넣어 주세요.");
-  throw new ReadError("PDF, PPTX, 실습 파일(.ipynb, .py)만 읽을 수 있어요.");
+  throw new ReadError("PDF, PPTX, 사진, 실습 파일(.ipynb, .py)만 읽을 수 있어요.");
+}
+
+// ------------------------------------------------------------------
+// 8. 사진·캡처·스캔본의 글자 읽기 (Tesseract, 역시 브라우저 안에서만)
+// ------------------------------------------------------------------
+// 영어 모델은 코드를, 한국어 모델은 따옴표 속 한글과 설명 글을 잘 읽는다. 둘로 읽어서 합친다.
+let ocrReady = null;
+function loadOcr() {
+  return (ocrReady ||= (async () => {
+    if (!window.Tesseract) await loadScript("vendor/tesseract/tesseract.min.js");
+    const make = async (lang) => {
+      const w = await Tesseract.createWorker(lang, 1, {
+        workerPath: vendorURL("tesseract/worker.min.js"), corePath: vendorURL("tesseract/core"), langPath: vendorURL("tesseract/lang"),
+      });
+      await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
+      return w;
+    };
+    const [eng, kor] = await Promise.all([make("eng"), make("kor")]);
+    return { eng, kor };
+  })().catch((e) => { ocrReady = null; throw e; }));
+}
+
+// 글자가 잘 읽히게 다듬는다: 알맞은 크기, 흰 바탕에 검은 글자, 그림자 지우기.
+async function prepareImage(source, zoom = 1) {
+  const bmp = source instanceof HTMLCanvasElement ? source : await createImageBitmap(source);
+  const scale = Math.min((1500 / Math.max(bmp.width, bmp.height * 0.8)) * zoom, 4000 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 400) sum += d[i] + d[i + 1] + d[i + 2];
+  const dark = sum / (d.length / 400) / 3 < 115; // 어두운 편집기 화면
+  // 색깔 있는 글자도 진하게 보이도록, 밝은 바탕은 가장 어두운 색을, 어두운 바탕은 가장 밝은 색을 쓴다.
+  for (let i = 0; i < d.length; i += 4) {
+    const v = dark ? 255 - Math.max(d[i], d[i + 1], d[i + 2]) : Math.min(d[i], d[i + 1], d[i + 2]);
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+  // 바탕 밝기(크게 뭉갠 그림)로 나눠 그림자를 지운다
+  const sm = document.createElement("canvas");
+  sm.width = Math.max(1, cv.width >> 5); sm.height = Math.max(1, cv.height >> 5);
+  const sx = sm.getContext("2d"); sx.imageSmoothingQuality = "high"; sx.drawImage(cv, 0, 0, sm.width, sm.height);
+  const bg = document.createElement("canvas"); bg.width = cv.width; bg.height = cv.height;
+  const bx = bg.getContext("2d", { willReadFrequently: true }); bx.imageSmoothingQuality = "high"; bx.drawImage(sm, 0, 0, cv.width, cv.height);
+  const b = bx.getImageData(0, 0, cv.width, cv.height).data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.min(255, (d[i] / Math.max(40, b[i])) * 245);
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+// 코드에서 자주 잘못 읽히는 글자를 되돌린다.
+function fixOcrLine(t) {
+  let s = cleanText(t).replace(/[|¦]\s*$/, "").replace(/[©®]/g, "0").replace(/=\s*[OoQ@]$/, "= 0").replace(/[´`]/g, "'").replace(/''/g, '"').replace(/—|–/g, "-");
+  s = s.replace(/\b(print|input|range|len|int|str|float|open|append)\s+\(/g, "$1(");
+  s = s.replace(/^(\s*(?:if|elif|else|for|while|def|class|try|except|finally|with)\b.*[^:;,\s])\s*[;.]\s*$/, "$1:");
+  s = s.replace(/\bprlnt\b|\bpr1nt\b/g, "print").replace(/\bln\s+range\b/g, "in range").replace(/\be1se\b/g, "else").replace(/\be1if\b|\belit\b/g, "elif");
+  return s;
+}
+
+function ocrRows(data) {
+  const rows = [];
+  (data.blocks || []).forEach((b, bi) => b.paragraphs.forEach((p) => p.lines.forEach((l) => {
+    const words = l.words.filter((w) => w.text.trim()), text = l.text.replace(/\n/g, "").trim();
+    if (!words.length || !text) return;
+    const len = words.reduce((a, x) => a + [...x.text].reduce((n, c) => n + (HANGUL.test(c) ? 1.7 : 1), 0), 0);
+    rows.push({ x: words[0].bbox.x0, bodyX: words[1]?.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1, text, block: bi,
+      unit: words.reduce((a, x) => a + x.bbox.x1 - x.bbox.x0, 0) / len });
+  })));
+  return rows;
+}
+const QUOTED = /"[^"]*"|'[^']*'/g;
+const isKorean = (t) => /[가-힣]/.test(t) && !/[ㄱ-ㅎㅏ-ㅣ『「]/.test(t);
+// 영어로 읽은 줄에, 한국어로 읽은 줄의 한글 부분을 끼워 넣는다.
+function mergeOcrText(eng, kor) {
+  if (!kor) return eng;
+  const k = cleanText(kor);
+  const ek = eng.indexOf("#"), kk = k.indexOf("#");
+  if (ek >= 0 && kk >= 0 && isKorean(k.slice(kk))) return mergeOcrText(eng.slice(0, ek), k.slice(0, kk)) + k.slice(kk);
+  const parts = k.match(QUOTED) || [], mine = eng.match(QUOTED) || [];
+  if (mine.length && mine.length === parts.length) { let i = 0; return eng.replace(QUOTED, (q) => { const o = parts[i++]; return isKorean(o) ? o : q; }); }
+  // 설명 글: 한글이 절반 넘으면 한국어로 읽은 쪽을 쓴다
+  if (lineKind(eng) !== "code" && (k.match(/[가-힣]/g) || []).length >= k.replace(/\s/g, "").length / 2) return k;
+  return eng;
+}
+
+async function ocrLines(source) {
+  const { eng, kor } = await loadOcr();
+  const read = async (cv) => ocrRows((await eng.recognize(cv, {}, { blocks: true })).data);
+  let cv = await prepareImage(source), rows = await read(cv);
+  // 글자 폭이 19픽셀쯤일 때 가장 잘 읽는다. 많이 다르면 크기를 맞춰 한 번 더 읽는다.
+  const units = rows.map((r) => r.unit).sort((a, b) => a - b), mid = units[units.length >> 1];
+  if (mid && (mid < 13 || mid > 30)) { cv = await prepareImage(source, 19 / mid); rows = await read(cv); }
+  const krows = ocrRows((await kor.recognize(cv, {}, { blocks: true })).data);
+  return rows.map((l) => {
+    const m = (l.y0 + l.y1) / 2, k = krows.find((r) => r.y0 < m && r.y1 > m);
+    return { ...l, text: mergeOcrText(fixOcrLine(l.text), k?.text).trim() };
+  });
 }

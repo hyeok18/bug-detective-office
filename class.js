@@ -17,14 +17,17 @@ async function addMaterials(fileList) {
   klass.busy = true;
   const msg = (t) => { $("#class-msg").innerHTML = t; };
   const bad = [];
+  let photoWeek = null; // 한꺼번에 넣은 사진은 같은 주차로 본다
   let nextWeek = Math.max(0, ...weeks().map((w) => w.week), ...klass.files.map((f) => f.week)) + 1;
   for (const file of files) {
     msg(`<b>${esc(file.name)}</b> 읽는 중…`);
     try {
       const m = await readMaterial(file, (s) => msg(`<b>${esc(file.name)}</b> 읽는 중… ${esc(s)}`));
-      m.week = guessWeek(m.name, m.pages, true);
+      const photo = m.kind === "photo";
+      m.week = guessWeek(m.name, m.pages, !photo);
       m.guessed = m.week !== null;
-      if (!m.guessed) m.week = Math.min(20, nextWeek++);
+      if (!m.guessed) m.week = photo && photoWeek ? photoWeek : Math.min(20, nextWeek++);
+      if (photo) photoWeek = m.week;
       msg(`<b>${esc(file.name)}</b> 에서 찾은 코드를 실행해 보는 중…`);
       await checkSnippets(m);
       klass.files.push(m);
@@ -65,7 +68,7 @@ async function checkSnippets(m) {
 // ------------------------------------------------------------------
 // 2. 찾은 코드 확인
 // ------------------------------------------------------------------
-const pageName = (m, n) => (m.kind === "py" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.photo ? "" : `${n}쪽`);
+const pageName = (m, n) => (m.kind === "py" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.kind === "photo" ? "" : `${n}쪽`);
 
 function renderReview() {
   const box = $("#class-review");
@@ -81,6 +84,7 @@ function renderReview() {
       </div>
       ${m.guessed ? "" : '<p class="warn">몇 주차 자료인지 파일에서 못 찾았어요. 숫자가 맞는지 봐 주세요.</p>'}
       <p class="note">찾은 개념: ${found.length ? found.map((n) => `<b>${esc(n)}</b>`).join(", ") : "아직 못 찾았어요"} · 돌아가는 코드 <b>${good}개</b>${m.snippets.length > good ? ` · 손볼 코드 ${m.snippets.length - good}개` : ""}</p>
+      ${m.skipped ? `<p class="warn">그림이 많아서 앞의 ${PICTURE_LIMIT}개만 읽었어요. 나머지는 필요한 부분만 캡처해서 넣어 주세요.</p>` : ""}
       ${m.snippets.map((s, si) => reviewSnippet(m, s, fi, si)).join("") || '<p class="muted">코드를 못 찾았어요. 그래도 개념 공부와 같은 개념의 기본 사건은 만들어 드려요.</p>'}
     </div>`;
   }).join("");
@@ -91,7 +95,7 @@ function reviewSnippet(m, s, fi, si) {
   return `<details class="snip ${s.ok ? "ok" : "no"}" data-snip="${id}" ${s.open ? "open" : ""}>
     <summary><input type="checkbox" data-snip-on="${id}" ${s.on ? "checked" : ""} ${s.ok ? "" : "disabled"} aria-label="이 코드 쓰기">
       <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
-    ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진">` : ""}
+    ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진"><p class="note">사진에서 읽은 코드예요. <b>i와 1, s와 5, O와 0</b>은 헷갈려 읽을 때가 있으니 사진과 한 번 비교해 주세요.</p>` : ""}
     ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
     <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="찾은 코드">${esc(s.ok ? s.code : s.raw)}</textarea>
     ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc((s.inputs || []).join("\n"))}</textarea>` : ""}

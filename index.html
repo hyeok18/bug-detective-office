@@ -151,9 +151,9 @@
           개념 보기 → 수업 코드 실행 → 사건 풀기 → 지난주 복습 순서예요.</p>
         <div class="dropzone" id="class-dropzone">
           <button class="btn primary" data-action="class-pick">자료 넣기</button>
-          <p>PDF, PPTX, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
+          <p>PDF, PPTX, 사진·캡처, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
           <p class="muted">파일은 이 기기 안에서만 읽고 어디로도 보내지 않아요. 원본은 저장하지 않고, 찾은 코드와 개념 이름만 이 브라우저에 남겨요.</p>
-          <input type="file" id="class-file" multiple hidden accept=".pdf,.pptx,.ppt,.ipynb,.py">
+          <input type="file" id="class-file" multiple hidden accept=".pdf,.pptx,.ppt,.ipynb,.py,image/*">
         </div>
         <div id="class-msg" aria-live="polite"></div>
         <div id="class-review" class="hidden">
@@ -294,8 +294,8 @@
   <script src="glossary.js?v=1"></script>
   <script src="app.js?v=8"></script>
   <script src="concepts.js?v=1"></script>
-  <script src="class-extract.js?v=1"></script>
-  <script src="class.js?v=1"></script>
+  <script src="class-extract.js?v=2"></script>
+  <script src="class.js?v=2"></script>
   <script src="extras.js?v=11"></script>
 </body>
 </html>
