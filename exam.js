@@ -152,7 +152,7 @@ async function recordCard() {
   const halo = g.createRadialGradient(W / 2, -60, 0, W / 2, -60, 900);
   halo.addColorStop(0, "rgba(57,255,122,.13)"); halo.addColorStop(1, "rgba(57,255,122,0)");
   g.fillStyle = halo; g.fillRect(0, 0, W, H);
-  const duck = new Image(); duck.src = "assets/brown.png";
+  const duck = new Image(); duck.src = "assets/brown.webp";
   try { await duck.decode(); const s = 250 / Math.max(duck.width, duck.height); g.drawImage(duck, W - 72 - duck.width * s, 78, duck.width * s, duck.height * s); } catch { /* 그림 없이 */ }
 
   const { stats } = store.data, rank = rankInfo();

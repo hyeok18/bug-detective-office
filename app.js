@@ -63,6 +63,7 @@ const engine = {
     });
   },
   async call(req, timeoutMs = 10000) {
+    if (!this.ready) this.start();
     await this.ready;
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
@@ -146,12 +147,14 @@ function route() {
 // ------------------------------------------------------------------
 function programKey(p) { return p.id || ("my:" + p.title + ":" + p.code.length); }
 
+const caseFiles = {};
+const caseFile = (id) => (caseFiles[id] ||= loadJSON(`data/cases/${id}.json`).catch((e) => { delete caseFiles[id]; throw e; }));
 async function buildFor(prog) {
   const key = programKey(prog) + "|" + prog.code;
   if (state.buildCache.has(key)) return state.buildCache.get(key);
   // 기본 사건은 미리 만들어 둔 파일을 읽는다. 파이썬 엔진을 기다리지 않고 바로 시작할 수 있다.
   const res = prog.kinds
-    ? await loadJSON(`data/cases/${prog.id}.json`)
+    ? await caseFile(prog.id)
     : await engine.call({ action: "build", code: prog.code, inputs: prog.inputs || [], files: prog.files || {} }, 20000);
   state.buildCache.set(key, res);
   return res;
@@ -1113,7 +1116,8 @@ document.addEventListener("keydown", (e) => {
   $("#dict-search").addEventListener("input", renderDictionary);
   window.addEventListener("hashchange", route);
   $("#editor").addEventListener("input", () => { if (state.cur?.step === 5) saveSession(); });
-  engine.start();
+  // 처음 온 사람이 누를 첫 사건 (index.html이 먼저 받아 둔 것을 쓴다)
+  const firstCase = store.data.firstDone ? Promise.resolve() : caseFile("receipt").catch(() => {});
   try {
     const [programs, info] = await Promise.all([loadJSON("data/programs.json"), loadJSON("data/engine.json")]);
     state.programs = programs;
@@ -1124,6 +1128,8 @@ document.addEventListener("keydown", (e) => {
       store.data.solvedMoved = true; store.save();
     }
   } catch { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); }
+  // 파이썬(약 13MB)은 맨 나중에 받아야 느린 인터넷에서도 첫 사건이 빨리 열린다.
+  firstCase.then(() => { if (!engine.ready) engine.start(); });
   // 느린 인터넷에서는 사건 파일이 뒤쪽 스크립트(class.js, team.js)보다 먼저 온다. 다 읽힌 다음에 화면을 연다.
   if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   $$("[data-gloss]").forEach((el) => (el.innerHTML = glossHTML(el.innerHTML)));

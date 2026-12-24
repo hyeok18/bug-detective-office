@@ -5,7 +5,7 @@
 const VENDOR = "bdo-vendor-1";
 const SITE = "bdo-site-1";
 const FIRST = ["./", "style.css", "quack.js", "glossary.js", "highlight.js", "app.js", "cctv.js", "predict.js", "exam.js", "team.js", "concepts.js", "class-extract.js",
-  "class.js", "extras.js", "worker.js", "engine/detective.py", "assets/brown.png", "assets/brown-small.png",
+  "class.js", "extras.js", "worker.js", "engine/detective.py", "assets/brown.webp", "assets/brown-small.png",
   "data/programs.json", "data/engine.json", "data/quizzes.json"];
 
 self.addEventListener("install", (e) => {

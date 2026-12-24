@@ -105,7 +105,7 @@ data/quizzes.py                 결과 맞히기 문제
 data/error_examples.py          에러 사전의 예시 코드
 data/*.json, data/cases/        위 파일들로 미리 만든 사건 (사이트가 읽는 파일)
 tests/                          엔진 시험(Python)과 브라우저 시험(Playwright)
-assets/brown.png, brown-small.png  브라운 3D 그림 (tools/brown-render.html 로 다시 렌더링)
+assets/brown.png, brown.webp, brown-small.png  브라운 3D 그림 (tools/brown-render.html 로 다시 렌더링. 사이트는 가벼운 webp를 씀)
 vendor/pyodide/                 Pyodide 314.0.8 (MPL-2.0)
 vendor/fonts/                   Pretendard, 나눔고딕코딩, JetBrains Mono (SIL OFL 1.1)
 vendor/pdfjs/                   pdf.js 6.5.438 (Apache-2.0)
