@@ -2166,6 +2166,8 @@ def _why_needed(node):
         return "이 줄이 돌 때마다 `%s` 값을 바꿔 줘요." % ast.unparse(node.target)
     if isinstance(node, ast.Assign):
         target = node.targets[0]
+        if any(ast.unparse(n) == ast.unparse(target) for n in ast.walk(node.value) if isinstance(n, type(target))):
+            return "이 줄이 `%s`의 원래 값으로 새 값을 만들어 바꿔 넣어요. 없으면 원래 값 그대로 남아요." % ast.unparse(target)
         if isinstance(target, ast.Subscript):
             return "이 줄이 `%s` 자리의 값을 바꿔요." % ast.unparse(target)
         if isinstance(target, ast.Attribute):
@@ -2183,6 +2185,8 @@ def _why_needed(node):
         name = ast.unparse(node.value.func)
         if name == "print":
             return "이 줄이 화면에 보여 주는 일을 해요."
+        if name.endswith(".write"):
+            return "이 줄이 파일에 글을 써요. 빼면 그 글이 파일에 없어서, 나중에 읽을 때도 안 나와요."
         return "이 줄이 `%s()` 함수를 불러서 할 일을 해요." % name
     return "이 줄이 맡은 일이 있어요."
 
@@ -2243,6 +2247,8 @@ def line_question(src, inputs=None, files=None, rng=None):
     rng.shuffle(options)
     return {"ok": True, "line": line, "text": lines[line - 1].strip(), "options": options,
             "why": _why_needed(node) if answer != same else
+            "화면에 나오는 결과는 같아요. 그래도 close()는 쓴 글을 확실히 저장하고 파일을 놓아 주는 줄이라, 꼭 써 두는 게 좋아요."
+            if lines[line - 1].strip().endswith(".close()") else
             "이번에는 이 줄이 없어도 화면에 나오는 결과가 같아요. 실행되지 않았거나, 결과에 영향을 주지 않는 줄이에요."}
 
 
