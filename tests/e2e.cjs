@@ -258,6 +258,15 @@ test("느린 인터넷: 뒤쪽 파일이 늦게 와도 링크로 바로 연 화�
   assert.deepEqual(errors, []);
 });
 
+test("에러 사전: 메시지를 통째로 붙여 넣으면 꼭 맞는 풀이 하나", async (page) => {
+  await page.evaluate(() => (location.hash = "dictionary"));
+  await page.waitForSelector(".dict-item");
+  assert.equal(await page.locator(".dict-item[open]").count(), 0);
+  await page.fill("#dict-search", "TypeError: not all arguments converted during string formatting");
+  assert.deepEqual(await page.locator(".dict-item .title").allTextContents(), ["문자열에 % 계산을 했어요"]);
+  assert.equal(await page.locator(".dict-item[open] .dict-ex").count(), 1);
+});
+
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
   await page.click('.menu [data-nav="cases"]');
   await page.click('[data-nav="team"]');

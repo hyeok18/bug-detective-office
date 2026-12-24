@@ -103,6 +103,17 @@ class Explain(unittest.TestCase):
         self.check("while True:\n    pass", "끝나지 않아요")
         self.check("return 1", "return이 함수 밖")
         self.check('n = 007', "0으로 시작")
+        self.check('"7" % 2', "% 계산")
+        self.check('int("3 5".split())', "숫자로 바꿀 수 없는 자료")
+        self.check('print "hi"', "괄호를 안 썼")
+
+    def test_vague_syntax_errors_point_at_the_shape(self):
+        for code, word in [("a = 1\na++", "n += 1"), ("a = 1\nif a => 1:\n    pass", ">="), ("if 1 && 1:\n    pass", "and"),
+                           ("a = 1\nelse if a:\n    pass", "elif"), ("my name = 3", "빈칸"), ("int n = 3", "자료형"),
+                           ("class = 3", "이미 쓰고"), ("for i on range(3):\n    pass", "in"), ("a = 1\nif a = = 1:\n    pass", "붙여")]:
+            self.assertIn(word, d.explain_error(d.run_code(code)["error"])["body"], code)
+        # 따옴표 안의 글자를 보고 엉뚱한 말을 하지 않는다
+        self.assertNotIn(">=", d.explain_error(d.run_code('x = "a => b" 5 5')["error"])["body"])
 
 
 class Trace(unittest.TestCase):

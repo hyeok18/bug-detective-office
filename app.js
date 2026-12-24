@@ -937,19 +937,22 @@ function renderDictionary() {
   renderTerms();
   const q = ($("#dict-search").value || "").trim().toLowerCase();
   const met = store.data.errorsMet;
+  const pasted = new Set(); // 메시지를 통째로 붙여 넣으면 가장 꼭 맞는 풀이 하나만
   const items = state.errorGuide.filter((g) => {
     if (!q) return true;
     const hay = (g.type + " " + g.needle + " " + g.title + " " + g.body).toLowerCase();
     if (hay.includes(q)) return true;
     // 에러 메시지를 통째로 붙여 넣은 경우: "TypeError: can only concatenate..."
-    return q.includes(g.type.toLowerCase()) && (!g.needle || q.includes(g.needle.toLowerCase()));
+    if (pasted.has(g.type) || !q.includes(g.type.toLowerCase()) || !q.includes(g.needle.toLowerCase())) return false;
+    pasted.add(g.type);
+    return true;
   });
   $("#dict-list").innerHTML = items.map((g) => {
     const m = met[g.type + "|" + g.title];
-    return `<div class="dict-item"><div class="head">${m ? '<span class="met-dot"></span>' : ""}
+    return `<details class="dict-item"${q ? " open" : ""}><summary class="head">${m ? '<span class="met-dot"></span>' : ""}
       <span class="type">${esc(g.type)}</span>${g.needle ? `<span class="needle">"${esc(g.needle)}"</span>` : ""}
-      <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</div>
-      <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</div>`;
+      <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
+      <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</details>`;
   }).join("") || '<p class="muted">찾는 에러가 없어요. 에러 종류(예: TypeError)로 검색해 보세요.</p>';
 }
 

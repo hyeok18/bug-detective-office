@@ -16,6 +16,7 @@ import json
 import keyword
 import os
 import random
+import re
 import sys
 import tempfile
 import time
@@ -121,12 +122,16 @@ def run_code(src, inputs=None, files=None, watch=None):
 def _syntax_error_info(e, src):
     line = e.lineno
     msg = e.msg
-    return {
+    info = {
         "type": type(e).__name__,
         "message": msg,
         "line": line,
         "text": "File \"%s\", line %s\n%s: %s" % (CASE_FILENAME, line, type(e).__name__, msg),
     }
+    hint = _line_hint(src, line) if msg == "invalid syntax" else None
+    if hint:
+        info["hint"] = hint
+    return info
 
 
 def _runtime_error_info(e):
@@ -1338,6 +1343,12 @@ ERROR_GUIDE = [
      "f\"...{변수}...\" 에서 중괄호를 열고 닫았는지, 안에 쓴 따옴표가 바깥 따옴표와 겹치지 않는지 보세요."),
     ("SyntaxError", "unexpected character after line continuation", "역슬래시(\\) 뒤에 글자가 있어요",
      "\\n 같은 기호는 따옴표 안에 있어야 해요. 따옴표 위치를 확인하세요."),
+    ("SyntaxError", "Missing parentheses in call", "함수에 괄호를 안 썼어요",
+     "print \"안녕\" 은 옛날 파이썬의 모양이에요. 지금은 print(\"안녕\") 처럼 괄호 안에 넣어요."),
+    ("SyntaxError", "'continue' not properly in loop", "continue가 반복문 밖에 있어요",
+     "continue는 for나 while 안에서만 쓸 수 있어요. 들여쓰기를 확인하세요."),
+    ("SyntaxError", "dictionary key", "딕셔너리의 짝이 안 맞아요",
+     "딕셔너리는 { 키: 값, 키: 값 } 모양이에요. 콜론(:)이나 값이 빠진 곳이 있는지 보세요."),
     ("SyntaxError", "", "문법이 틀렸어요",
      "가리키는 줄과 바로 윗줄에서 빠진 기호(콜론, 괄호, 따옴표, 쉼표)가 없는지 살펴보세요."),
     ("IndentationError", "expected an indented block", "들여쓴 줄이 와야 해요",
@@ -1352,6 +1363,12 @@ ERROR_GUIDE = [
      "들여쓰기는 스페이스 4칸으로 통일하세요."),
     ("NameError", "is not defined", "그런 이름은 없어요",
      "변수나 함수 이름에 오타가 있거나, 만들기 전에 먼저 쓰고 있어요."),
+    ("TypeError", "not all arguments converted", "문자열에 % 계산을 했어요",
+     "왼쪽이 문자열이면 % 는 나머지를 구하지 못해요. input()으로 받은 값이면 int()로 바꾼 다음 계산하세요."),
+    ("TypeError", "can't multiply sequence", "문자열끼리 곱했어요",
+     "숫자처럼 보여도 문자열이면 곱할 수 없어요. input()으로 받은 값이면 int()나 float()로 바꾸세요."),
+    ("TypeError", "can only concatenate list", "리스트와 다른 자료를 + 로 이었어요",
+     "리스트는 리스트끼리만 + 로 이을 수 있어요. 값 하나를 넣으려면 append(값)을 쓰세요."),
     ("TypeError", "can only concatenate str", "문자열과 숫자를 + 로 이었어요",
      "문자열과 숫자는 바로 이을 수 없어요. str(숫자)로 바꾸거나 print에서 쉼표로 나눠 쓰세요."),
     ("TypeError", "unsupported operand", "이 자료형끼리는 계산할 수 없어요",
@@ -1376,6 +1393,22 @@ ERROR_GUIDE = [
      "딕셔너리의 키에는 리스트를 쓸 수 없어요. 문자열, 숫자, 튜플을 쓰세요."),
     ("TypeError", "takes no arguments", "값을 받을 준비가 안 됐어요",
      "클래스라면 생성자 이름이 __init__ (밑줄이 앞뒤로 두 개씩)인지 확인하세요."),
+    ("TypeError", "argument must be a string", "숫자로 바꿀 수 없는 자료예요",
+     "int()와 float()에는 문자열이나 숫자를 하나만 넣어요. 여러 개를 한꺼번에 바꾸려면 map(int, input().split()) 처럼 써요."),
+    ("TypeError", "argument must be str", "문자열만 쓸 수 있어요",
+     "파일에 쓰는 write()에는 문자열만 넣을 수 있어요. 숫자라면 str()로 바꾸세요."),
+    ("TypeError", "expected str instance", "join()에 문자열이 아닌 값이 있어요",
+     "join()은 문자열끼리만 이어요. 숫자가 들어 있으면 map(str, 리스트)로 먼저 바꾸세요."),
+    ("TypeError", "requires string as left operand", "문자열 안에서 숫자를 찾으려 했어요",
+     "문자열 안에 있는지 볼 때는 in 왼쪽도 문자열이어야 해요. 숫자를 따옴표로 감싸거나 str()로 바꾸세요."),
+    ("TypeError", "cannot unpack non-iterable", "값 하나를 여러 이름에 나눠 담으려 했어요",
+     "a, b = 값 처럼 쓰려면 오른쪽에 값이 여러 개 있어야 해요. 딕셔너리의 키와 값을 함께 꺼내려면 items()를 쓰세요."),
+    ("TypeError", "unexpected keyword argument", "그런 이름으로는 값을 받지 않아요",
+     "이름=값 으로 넣을 때는 함수가 정해 둔 이름을 써야 해요. (예: print의 sep, end) 철자를 확인하세요."),
+    ("TypeError", "bad operand type", "숫자가 필요한 자리예요",
+     "숫자 계산에 문자열이나 리스트가 들어갔어요. input()으로 받은 값이면 int()로 바꾸세요."),
+    ("TypeError", "format", "모양(%)과 값이 안 맞아요",
+     "%d에는 숫자, %s에는 문자열을 넣고, % 표시의 개수와 뒤에 넣은 값의 개수를 똑같이 맞추세요."),
     ("TypeError", "missing", "함수에 넣을 값이 모자라요",
      "함수를 부를 때 괄호 안에 넣은 값의 개수가 함수를 만들 때 정한 개수와 같은지 보세요."),
     ("TypeError", "positional argument", "함수에 넣은 값의 개수가 안 맞아요",
@@ -1394,10 +1427,16 @@ ERROR_GUIDE = [
      "remove()나 index()에 넣은 값이 리스트에 있는지 먼저 in으로 확인하세요."),
     ("ValueError", "closed file", "이미 닫은 파일이에요",
      "close()로 닫은 파일은 다시 열기(open) 전에는 읽거나 쓸 수 없어요. open 줄이 먼저 실행되는지 봐요."),
+    ("ValueError", "is empty", "빈 자료에서 고르려 했어요",
+     "max()와 min()은 값이 하나라도 있어야 해요. 리스트가 비어 있지 않은지 먼저 확인하세요."),
+    ("ValueError", "empty range", "범위의 앞뒤가 바뀌었어요",
+     "randint(작은 수, 큰 수) 순서로 넣어야 해요."),
     ("ValueError", "", "값이 알맞지 않아요",
      "자료형은 맞는데 값이 함수가 받을 수 없는 값이에요."),
     ("IndexError", "pop from empty", "빈 리스트에서 꺼내려 했어요",
      "꺼내기 전에 리스트에 값이 남아 있는지 확인하세요."),
+    ("IndexError", "empty sequence", "빈 자료에서 하나를 뽑으려 했어요",
+     "random.choice()에 넣은 리스트에 값이 들어 있는지 확인하세요."),
     ("IndexError", "out of range", "없는 번호를 꺼냈어요",
      "리스트 번호(인덱스)는 0부터 시작하고 마지막 번호는 길이-1이에요."),
     ("KeyError", "", "딕셔너리에 없는 키예요",
@@ -1406,6 +1445,8 @@ ERROR_GUIDE = [
      "나누는 수가 0이 될 수 있는지 확인하세요."),
     ("AttributeError", "'NoneType'", "아무것도 없는 값(None)에 점(.)을 찍었어요",
      "변수에 값이 제대로 들어갔는지 보세요. append()나 sort()의 결과를 변수에 넣으면 None이 돼요."),
+    ("AttributeError", "module '", "모듈에 그런 이름이 없어요",
+     "함수 이름의 철자를 확인하세요. 내 파일 이름이 random.py처럼 모듈 이름과 똑같아도 이 에러가 나요."),
     ("AttributeError", "has no attribute", "그 객체에는 그런 속성이 없어요",
      "이름의 오타, 또는 __init__에서 self.를 붙여 저장하지 않은 것일 수 있어요."),
     ("UnboundLocalError", "", "함수 안 변수로 착각했어요",
@@ -1418,6 +1459,10 @@ ERROR_GUIDE = [
      "파일 이름과 위치를 확인하세요. 읽기 모드('r')는 이미 있는 파일만 열 수 있어요."),
     ("ModuleNotFoundError", "", "모듈을 찾을 수 없어요",
      "모듈 이름의 오타를 확인하세요."),
+    ("ImportError", "", "모듈에서 그 이름을 찾을 수 없어요",
+     "from 모듈 import 이름 에서 이름의 철자와 대소문자를 확인하세요."),
+    ("RuntimeError", "changed size during iteration", "반복하는 도중에 자료를 바꿨어요",
+     "for로 딕셔너리를 도는 동안에는 키를 넣거나 지울 수 없어요. for k in list(딕셔너리) 처럼 따로 옮겨 놓고 돌아요."),
     ("RecursionError", "", "함수가 자기 자신을 끝없이 불렀어요",
      "재귀 함수에 멈추는 조건이 있는지 확인하세요."),
     ("TooLong", "", "실행이 끝나지 않아요",
@@ -1427,9 +1472,68 @@ ERROR_GUIDE = [
 ]
 
 
+# "invalid syntax"만으로는 무엇이 틀렸는지 알 수 없다. 다른 언어의 버릇처럼 자주 나오는 모양은 그 줄을 보고 콕 집어 준다.
+_WORDS = "False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield"
+_LINE_HINTS = [(re.compile(p), text) for p, text in [
+    (r"\+\+|--\s*$", "파이썬에는 ++ 와 -- 가 없어요. n += 1 이나 n -= 1 처럼 써요."),
+    (r"===", "파이썬에서 '같다'는 == 두 개만 써요."),
+    (r"=\s+=", "== 는 빈칸 없이 붙여 써요."),
+    (r"=>|=<", "'크거나 같다'는 >= , '작거나 같다'는 <= 순서로 써요."),
+    (r"=!|! =", "'다르다'는 != 순서로 붙여 써요."),
+    (r"&&|\|\|", "파이썬에서는 && 대신 and, || 대신 or 라고 써요."),
+    (r"(^|[\s(])!\s*[\w(]", "파이썬에서는 ! 대신 not 이라고 써요."),
+    (r"^\s*else\s+if\b", "else if 는 파이썬에서 elif 로 붙여 써요."),
+    (r"^\s*else\s+[^:\s]", "else에는 조건을 쓸 수 없어요. 조건이 있으면 elif를 써요."),
+    (r"^\s*(else|elif|except|finally)\b", "이 줄과 짝이 되는 if(또는 try)가 바로 위에 있고, 같은 칸에서 시작하는지 보세요."),
+    (r"^\s*for\b(?!.*\bin\b)", "for는 'for 이름 in 값:' 모양이에요. in이 있는지 보세요."),
+    (r"^\s*for\s+in\b", "for와 in 사이에 값을 받을 이름이 있어야 해요. (예: for i in range(3):)"),
+    (r"^\s*(if|while|for)\b[^:]*$", "이 줄에 콜론(:)이 있는지 보세요."),
+    (r"^\s*(%s)\s*=(?!=)" % _WORDS, "이 낱말은 파이썬이 이미 쓰고 있어서 변수 이름으로 쓸 수 없어요. 다른 이름을 붙여 주세요."),
+    (r"^\s*(int|float|str|string|String|bool|var|let|const)\s+\w+\s*(=(?!=)|$)", "파이썬에서는 변수 앞에 자료형을 적지 않아요. n = 3 처럼 바로 써요."),
+    (r"^\s*(?!(?:%s)\b)\w+\s+\w+\s*=(?!=)" % _WORDS, "변수 이름에는 빈칸을 넣을 수 없어요. my_name 처럼 밑줄(_)로 이어요."),
+    (r"[-+*/%=<>]\s*$", "줄 끝의 기호 뒤에 값이 빠졌어요."),
+]]
+
+
+def _line_hint(src, line):
+    """문법 에러가 난 줄에서 알아볼 수 있는 모양이면 한 줄 도움말."""
+    lines = src.splitlines()
+    if not line or line > len(lines):
+        return None
+    text = re.sub(r"\"[^\"]*\"|'[^']*'", '""', lines[line - 1]).split("#")[0].rstrip()
+    return next((hint for pattern, hint in _LINE_HINTS if pattern.search(text)), None)
+
+
+# 다른 자료형의 메서드를 쓴 경우: (자료형, 쓴 이름) → 바른 방법
+_METHOD_HINTS = {
+    ("list", "add"): "리스트에 값을 넣을 때는 append()를 써요. add()는 집합(set)에 써요.",
+    ("list", "push"): "리스트에 값을 넣을 때는 append()를 써요.",
+    ("list", "split"): "split()은 문자열에 써요. 이미 리스트라면 나눌 필요가 없어요.",
+    ("list", "join"): "join()은 문자열에 붙여요. \", \".join(리스트) 처럼 써요.",
+    ("list", "items"): "items()는 딕셔너리에 써요. 리스트에서 번호와 값을 함께 꺼내려면 enumerate()를 써요.",
+    ("set", "append"): "집합에 값을 넣을 때는 add()를 써요.",
+    ("dict", "append"): "딕셔너리에는 d[키] = 값 으로 넣어요.",
+    ("dict", "add"): "딕셔너리에는 d[키] = 값 으로 넣어요.",
+    ("tuple", "append"): "튜플은 만든 뒤 바꿀 수 없어요. 값을 넣으려면 리스트 [ ]로 만들어요.",
+    ("str", "append"): "문자열에는 append()가 없어요. + 로 이어요.",
+    ("str", "sort"): "문자열에는 sort()가 없어요. sorted(문자열)을 써요.",
+    ("str", "reverse"): "문자열은 [::-1] 로 뒤집어요.",
+    ("int", "append"): "숫자에는 append()가 없어요. 리스트 이름과 헷갈리지 않았는지 보세요.",
+}
+
+
 def explain_error(err):
     if not err:
         return None
+    if err.get("hint"):
+        return {"title": "문법이 틀렸어요", "body": err["hint"]}
+    m = re.match(r"'(\w+)' object has no attribute '(\w+)'", err["message"])
+    if m and err["type"] == "AttributeError":
+        hint = _METHOD_HINTS.get(m.groups())
+        if not hint and m[2] in ("length", "len", "size") and m[1] in ("list", "str", "dict", "tuple", "set"):
+            hint = "길이는 len(이름) 으로 구해요."
+        if hint:
+            return {"title": "그 객체에는 그런 속성이 없어요", "body": hint}
     for etype, needle, title, body in ERROR_GUIDE:
         if err["type"] == etype and needle in err["message"]:
             return {"title": title, "body": body}
@@ -1773,6 +1877,10 @@ def _narrate(node, frame):
         if isinstance(call.func, ast.Attribute) and call.func.attr == "close":
             return "`" + src(call.func.value) + "` 파일을 닫아요. 쓴 내용이 이때 확실히 저장돼요."
         return "`" + src(call.func) + "()` 함수를 불러서 실행해요."
+    if isinstance(node, ast.Match):
+        return "`" + src(node.subject) + "` 값과 맞는 case를 위에서부터 찾아요."
+    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+        return "설명만 적어 둔 글이라 아무 일도 하지 않아요." if isinstance(node.value.value, str) else "값만 적혀 있어서 아무 일도 하지 않아요."
     return "이 줄을 실행해요."
 
 
