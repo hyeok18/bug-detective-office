@@ -17,6 +17,8 @@ function weightedPick(items, weightOf) {
   return items[items.length - 1];
 }
 
+const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SMOOTH = REDUCED ? "auto" : "smooth"; // 움직임 줄이기를 켠 사람에게는 바로 이동한다
 async function loadJSON(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + " " + r.status);
@@ -263,7 +265,6 @@ function showLoadingCase(prog) {
 }
 
 // 따다닥 타자 효과: HTML 태그는 그대로 두고 글자만 한 자씩 보여 준다.
-const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const typingJobs = new WeakMap();
 function typeInto(el, html, cps = 90) {
   const prev = typingJobs.get(el); if (prev) prev.stop();
@@ -493,7 +494,7 @@ async function runCase(quiet = false) {
     const lead = c.error
       ? "에러가 났어요! 빨갛게 표시된 줄은 파이썬이 문제를 <b>발견한</b> 곳이에요. 진짜 틀린 줄(범인)은 그 줄일 수도, 그보다 위에 있는 줄일 수도 있어요."
       : "에러는 없는데 결과가 달라요. 나와야 할 결과와 실제 결과를 비교해 보세요.";
-    if (COARSE && !quiet && !cur.practice) $("#scene-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (COARSE && !quiet && !cur.practice) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "nearest" });
     say(lead + "<br>틀렸다고 생각하는 줄을 <b>코드에서 눌러</b> 주세요.");
   }
 }
@@ -546,7 +547,7 @@ async function showMotives() {
   $("#motive-panel").classList.remove("hidden");
   $("#motive-options").innerHTML = cur.motives.map((m, i) =>
     `<button class="option" data-motive="${i}">${esc(m.text)}</button>`).join("");
-  $("#motive-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  $("#motive-panel").scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 
 function chooseMotive(i) {
@@ -579,7 +580,7 @@ function goArrest(message) {
   renderCode(cur.c.code, currentMarks());
   say(message);
   // 휴대폰에서는 자판이 갑자기 올라와 화면을 가리지 않게, 커서를 넣지 않고 편집기만 보여 준다.
-  if (!cur.practice) setTimeout(() => (COARSE ? $("#editor-wrap").scrollIntoView({ behavior: "smooth", block: "center" }) : ed.focus()), 50);
+  if (!cur.practice) setTimeout(() => (COARSE ? $("#editor-wrap").scrollIntoView({ behavior: SMOOTH, block: "center" }) : ed.focus()), 50);
   emit("arrest");
 }
 
@@ -604,7 +605,7 @@ async function checkFix() {
     (res.solved || cur.practice ? "" : '<button class="btn small" data-action="cctv-edit">내가 고친 코드를 CCTV로 보기</button>');
   if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
   emit("fix-fail");
-  if (COARSE) $("#scene-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+  if (COARSE) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "center" });
   say(fixAdvice(cur.c, code, res.run));
 }
 
@@ -688,7 +689,7 @@ function solve(code) {
     ? "해결했어요! 이번엔 제가 조금 도와드렸으니, 이런 종류의 사건은 나중에 다시 가져올게요."
     : pick(["완벽한 추리였어요, 탐정 도일남!", "역시 탐정 도일남! 사건 종결이에요.", "범인 체포 완료! 이 실수는 이제 안 하실 거예요."]));
   setStep(6);
-  p.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  p.scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 
 // 해결한 뒤의 덤: 정상 코드에서 한 줄을 빼면 어떻게 될지 묻는다. 답은 실제로 실행해서 만든다.
@@ -704,7 +705,7 @@ async function lineQuiz() {
     <div class="code-view">${lines.map((h, i) => `<div class="code-line${i + 1 === q.line ? " culprit" : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("")}</div>
     <div class="options">${q.options.map((o, i) => `<button class="option" data-lineq="${i}">${o.kind === "out" ? "이렇게 나와요<pre>" + esc(o.text.replace(/\n$/, "")) + "</pre>" : esc(o.text)}</button>`).join("")}</div>
     <p id="line-quiz-why" class="hidden"></p>`;
-  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  box.scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 function answerLineQuiz(i) {
   const q = state.cur.lineQuiz, btn = $(`[data-lineq="${i}"]`);

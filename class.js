@@ -40,7 +40,7 @@ async function addMaterials(fileList) {
   klass.busy = false;
   msg(bad.length ? `<div class="warn">${bad.join("<br>")}</div>` : "");
   renderReview();
-  if (klass.files.length) $("#class-review").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (klass.files.length) $("#class-review").scrollIntoView({ behavior: SMOOTH, block: "start" });
 }
 
 async function trySnippet(s, earlier) {
@@ -144,7 +144,7 @@ async function recheckEdited() {
     await recheck(id);
     if (!snipAt(id).ok) ok = false;
   }
-  if (!ok) $(".snip.no[open]")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!ok) $(".snip.no[open]")?.scrollIntoView({ behavior: SMOOTH, block: "center" });
   return ok;
 }
 
@@ -325,11 +325,11 @@ document.addEventListener("click", (e) => {
     t.disabled = true;
     recheckEdited().then((ok) => { t.disabled = false; if (ok) saveMaterials(); });
   }
-  else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: "smooth" }); runRunner(); }
+  else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: SMOOTH }); runRunner(); }
   else if (a === "class-load") loadRunner(w.snippets[Number(t.dataset.i)], Number(t.dataset.i));
   else if (a === "class-run") runRunner();
   else if (a === "class-cctv") openCctv({ code: $("#class-code").value, inputs: $("#class-in").value.split("\n"), title: `${w.week}주차 코드` });
-  else if (a === "class-read") { w.read = true; store.save(); renderWeek(w); $("#wk-run").scrollIntoView({ behavior: "smooth" }); }
+  else if (a === "class-read") { w.read = true; store.save(); renderWeek(w); $("#wk-run").scrollIntoView({ behavior: SMOOTH }); }
   else if (a === "class-case") weekCase(w);
   else if (a === "class-review-case") reviewCase(w);
   else if (a === "class-delete" && confirm(`${w.week}주차 공부 묶음을 지울까요? 푼 기록은 수사 일지에 남아요.`)) {

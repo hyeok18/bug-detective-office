@@ -662,7 +662,7 @@ body.cctv-on { overflow: hidden; }
   body.menu-open .menu a { font-size: 19px; padding: 13px 0; font-family: var(--sans); font-weight: 700; color: var(--ink); }
   body.menu-open .menu a.active { color: var(--neon); }
   .btn { padding: 9px 0; }
-  .brown-box { position: sticky; top: 56px; z-index: 5; margin: 0 -16px; padding: 8px 16px 10px; width: auto !important; background: var(--bg); box-shadow: 0 12px 14px -6px var(--bg); }
+  .brown-box { position: sticky; top: 56px; z-index: 5; margin: 0 -16px; padding: 8px 16px 10px; width: calc(100% + 32px) !important; max-width: none !important; background: var(--bg); box-shadow: 0 12px 14px -6px var(--bg); }
   .brown-box img { width: 50px; height: 50px; margin: 0; }
   .brown-box .bubble { font-size: 14px; line-height: 1.55; max-height: 8.6em; overflow-y: auto; }
   .brown-box .bubble::before { display: none; }

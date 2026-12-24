@@ -391,6 +391,7 @@ test("휴대폰: 옆으로 밀리지 않고, 메뉴와 기호 줄이 된다", as
   assert.ok(await page.locator(".menu").isHidden());
   await start(page, "account", "self"); await page.tap("#btn-run");
   await page.evaluate(() => goArrest("시험"));
+  await page.waitForTimeout(200); // 편집기로 화면이 옮겨 가길 기다린다
   await page.evaluate(() => { const e = $("#editor"); e.value = "if x"; e.dispatchEvent(new Event("input")); e.setSelectionRange(4, 4); });
   await page.locator(".code-panel .symbols button", { hasText: /^:$/ }).tap();
   await page.locator(".code-panel .symbols button", { hasText: "들여쓰기" }).tap();
