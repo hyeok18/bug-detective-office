@@ -16,20 +16,24 @@ async function renderPredict() {
   document.dispatchEvent(new CustomEvent("bdo:predict-ready"));
 }
 
+// 틀린 뒤로 아직 한 번에 맞히지 못한 문제
+const missedQuiz = (q) => { const r = quizLog()[quizKey(q)]; return r?.no && !r.ok; };
+const inTopic = (q) => !predict.topic || (predict.topic === "missed" ? missedQuiz(q) : q.concept === predict.topic);
 function renderTopics() {
-  const log = quizLog();
+  const log = quizLog(), missed = predict.all.filter(missedQuiz);
+  if (predict.topic === "missed" && !missed.length) predict.topic = "";
   const names = state.course.filter((c) => predict.all.some((q) => q.concept === c));
   const row = (name, label, list) => {
     const ok = list.filter((q) => log[quizKey(q)]?.ok).length;
     return `<button class="topic${predict.topic === name ? " on" : ""}" data-topic="${esc(name)}" aria-pressed="${predict.topic === name}">${esc(label)}${ok ? ` <span class="${ok === list.length ? "tick" : "muted"}">${ok}/${list.length}</span>` : ""}</button>`;
   };
-  $("#pr-topics").innerHTML = row("", "전체", predict.all) + names.map((n) => row(n, n, predict.all.filter((q) => q.concept === n))).join("");
+  $("#pr-topics").innerHTML = row("", "전체", predict.all) + (missed.length ? row("missed", `틀린 문제만 (${missed.length})`, missed) : "") + names.map((n) => row(n, n, predict.all.filter((q) => q.concept === n))).join("");
 }
 
 // 틀렸던 문제와 안 풀어 본 문제를 먼저, 쉬운 문제부터 낸다.
 function nextQuiz() {
   const log = quizLog();
-  const pool = predict.all.filter((q) => (!predict.topic || q.concept === predict.topic) && q !== predict.cur);
+  const pool = predict.all.filter((q) => inTopic(q) && q !== predict.cur);
   const list = pool.length ? pool : predict.all;
   const solved = (q) => log[quizKey(q)]?.ok || 0;
   let fresh = list.filter((q) => !solved(q));

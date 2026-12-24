@@ -529,6 +529,7 @@ async function backupLoad(file) {
     }
     for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
     for (const [k, v] of Object.entries(d.solved || {})) mine.solved[k] = Math.max(mine.solved[k] || 0, v);
+    for (const a of Array.isArray(d.again) ? d.again : []) if (typeof a?.key === "string" && !mine.again.some((x) => x.key === a.key && x.kind === a.kind)) mine.again.push({ key: a.key, kind: String(a.kind), why: String(a.why || "") });
     mine.quiz ||= {};
     for (const [k, v] of Object.entries(d.quiz || {})) if (!mine.quiz[k] || v.ok > mine.quiz[k].ok) mine.quiz[k] = v;
     if (Array.isArray(d.exams) && d.exams.length > (mine.exams || []).length) mine.exams = d.exams;

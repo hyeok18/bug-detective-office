@@ -142,47 +142,39 @@ document.addEventListener("bdo:predict-ready", () => {
 
 /* ── 기록 카드: 수사 일지를 그림 한 장으로 ── */
 async function recordCard() {
-  await Promise.all(["700 40px 'JetBrains Mono'", "700 40px Pretendard", "400 40px Pretendard"].map((f) => document.fonts.load(f, "가A")));
+  await Promise.all(["400 64px NeoDunggeunmo", "700 40px Pretendard", "400 40px Pretendard"].map((f) => document.fonts.load(f, "가A")));
   const W = 1080, H = 1350, cv = document.createElement("canvas"), g = cv.getContext("2d");
   cv.width = W; cv.height = H;
-  const mono = "'JetBrains Mono','Nanum Gothic Coding',monospace", sans = "Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
-  const text = (s, x, y, size, color, { font = sans, weight = 400, align = "left", glow = 0 } = {}) => {
-    g.font = `${weight} ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.shadowColor = color; g.shadowBlur = glow; g.fillText(s, x, y); g.shadowBlur = 0;
-    return g.measureText(s).width;
-  };
-  g.fillStyle = "#050806"; g.fillRect(0, 0, W, H);
-  const halo = g.createRadialGradient(W / 2, -60, 0, W / 2, -60, 900);
-  halo.addColorStop(0, "rgba(57,255,122,.13)"); halo.addColorStop(1, "rgba(57,255,122,0)");
-  g.fillStyle = halo; g.fillRect(0, 0, W, H);
+  const dot = "NeoDunggeunmo,'Nanum Gothic Coding',monospace", sans = "Pretendard,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+  const GREEN = "#35e873", INK = "#dbe4dd", DIM = "#74857a";
+  const text = (s, x, y, size, color, font = dot) => { g.font = `400 ${size}px ${font}`; g.fillStyle = color; g.fillText(s, x, y); return g.measureText(s).width; };
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   const duck = new Image(); duck.src = "assets/brown.webp";
-  try { await duck.decode(); const s = 250 / Math.max(duck.width, duck.height); g.drawImage(duck, W - 72 - duck.width * s, 78, duck.width * s, duck.height * s); } catch { /* 그림 없이 */ }
+  try { await duck.decode(); const s = 290 / Math.max(duck.width, duck.height); g.drawImage(duck, W - 60 - duck.width * s, 60, duck.width * s, duck.height * s); } catch { /* 그림 없이 */ }
 
   const { stats } = store.data, rank = rankInfo();
   const caught = Object.keys(state.kinds).filter((k) => stats[k]?.attempts);
   const solo = Object.values(stats).reduce((a, s) => a + s.solo, 0);
   const quiz = Object.values(store.data.quiz || {}).filter((q) => q.ok).length;
   const d = new Date();
-  text("탐정 도일남의 버그 사무소", 72, 118, 34, "#39ff7a", { weight: 700, glow: 14 });
-  text("수사 일지 · " + `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`, 72, 168, 28, "#86b896");
-  text(rank.name, 72, 282, 84, "#ffffff", { weight: 700 });
+  text("탐정 도일남의 버그 사무소", 72, 122, 32, GREEN);
+  text(`${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 수사 일지`, 72, 170, 26, DIM, sans);
+  text(rank.name, 72, 304, 96, GREEN);
   const nums = [[totalSolved(), "해결한 사건"], [solo, "혼자 해결"], [`${caught.length}/${Object.keys(state.kinds).length}`, "잡은 버그"], [quiz, "맞힌 결과"]];
-  nums.forEach(([n, cap], i) => { const x = [72, 310, 548, 846][i]; text(String(n), x, 440, 68, "#39ff7a", { font: mono, weight: 700, glow: 16 }); text(cap, x, 486, 27, "#c9f5d4"); });
-  g.fillStyle = "#1c3324"; g.fillRect(72, 540, W - 144, 2);
-  text("현상수배 명단", 72, 604, 34, "#ffffff", { weight: 700 });
+  nums.forEach(([n, cap], i) => { const x = [72, 316, 560, 846][i]; text(String(n), x, 446, 80, INK); text(cap, x, 492, 26, DIM, sans); });
+  text("현상수배 명단", 72, 612, 48, GREEN);
   const all = Object.keys(state.kinds), gap = Math.min(104, 480 / Math.max(1, Math.ceil(all.length / 7) - 1)); // 종류가 늘어도 아래 글과 겹치지 않게
   all.forEach((k, i) => {
-    const x = 72 + (i % 7) * 136, y = 682 + Math.floor(i / 7) * gap, got = caught.includes(k);
-    const label = GLYPHS[k] || "?";
-    let size = 40; g.font = `700 ${size}px ${mono}`;
-    while (g.measureText(label).width > 112) g.font = `700 ${--size}px ${mono}`;
-    text(label, x, y, size, got ? "#39ff7a" : "#2b4a37", { font: mono, weight: 700, glow: got ? 12 : 0 });
-    if (got) text("체포", x, y + 32, 20, "#ff4f5e", { weight: 700 });
+    const x = 72 + (i % 7) * 136, y = 694 + Math.floor(i / 7) * gap, got = caught.includes(k), label = GLYPHS[k] || "?";
+    let size = 48; g.font = `400 ${size}px ${dot}`;
+    while (g.measureText(label).width > 112) g.font = `400 ${--size}px ${dot}`;
+    if (got) { g.fillStyle = GREEN; g.fillRect(x - 8, y - 42, Math.max(48, g.measureText(label).width) + 16, 56); }
+    text(label, x, y, size, got ? "#000" : "#3a4a40");
   });
   const exams = store.data.exams || [], best = exams.at(-1);
-  const foot = best ? `최근 모의시험 ${best.n}문제 중 ${best.ok}문제` : rank.next ? `${rank.next}까지 ${rank.left}건` : "버그는 언제든 다시 나타난다";
-  text(foot, 72, 1262, 30, "#c9f5d4");
-  let x = 72; const mk = (s, c, w) => { x += text(s, x, 1310, 24, c, { font: mono, weight: w }); };
-  mk("Made by ", "#57866a", 400); mk("codE bridgE", "#39ff7a", 700); mk(" for ", "#57866a", 400); mk("YOU", "#ffd23f", 700);
+  text(best ? `최근 모의시험 ${best.n}문제 중 ${best.ok}문제` : rank.next ? `${rank.next}까지 ${rank.left}건` : "버그는 언제든 다시 나타난다", 72, 1262, 32, INK);
+  let x = 72; const mk = (s, c) => { x += text(s, x, 1310, 24, c); };
+  mk("Made by ", DIM); mk("codE bridgE", GREEN); mk(" for ", DIM); mk("YOU", "#ffd23f");
   return new Promise((r) => cv.toBlob(r, "image/png"));
 }
 

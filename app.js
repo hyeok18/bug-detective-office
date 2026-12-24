@@ -130,10 +130,11 @@ const store = {
     for (const k of ["stats", "errorsMet", "solved", "quiz", "team"]) if (d[k] !== undefined && !good(d[k])) delete d[k];
     for (const k of ["stats", "errorsMet", "quiz"]) for (const x in d[k]) if (!good(d[k][x])) delete d[k][x];
     for (const x in d.stats) for (const n of ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]) d.stats[x][n] = Number(d.stats[x][n]) || 0;
-    for (const k of ["myPrograms", "history", "exams", "weeks"]) if (d[k] !== undefined) d[k] = Array.isArray(d[k]) ? d[k].filter(good) : [];
+    for (const k of ["myPrograms", "history", "exams", "weeks", "again"]) if (d[k] !== undefined) d[k] = Array.isArray(d[k]) ? d[k].filter(good) : [];
     d.weeks = d.weeks?.filter((w) => [w.snippets, w.concepts, w.files, w.solved, w.ran].every(Array.isArray));
     if (d.team && !Array.isArray(d.team.done)) delete d.team;
     this.data.stats ||= {}; this.data.errorsMet ||= {}; this.data.myPrograms ||= []; this.data.history ||= [];
+    this.data.again ||= []; // 틀리거나 도움받아 푼 사건: { key, kind, why }. 혼자 한 번에 풀면 빠진다
     this.data.solved ||= {}; // 기본 사건 코드 id → 해결한 횟수
     return this;
   },
@@ -738,6 +739,9 @@ function solve(code) {
   store.data.history = store.data.history.slice(0, 200);
   store.data.firstDone = true;
   if (cur.prog.id && state.programs.some((p) => p.id === cur.prog.id)) store.data.solved[cur.prog.id] = (store.data.solved[cur.prog.id] || 0) + 1;
+  const key = programKey(cur.prog), miss = cur.wrongPicks + cur.wrongMotives;
+  store.data.again = store.data.again.filter((a) => a.key !== key || a.kind !== cur.c.kind);
+  if (cur.helped || miss) store.data.again = [{ key, kind: cur.c.kind, why: cur.helped ? "정답을 보고 풀었어요" : `헛다리 ${miss}번` }, ...store.data.again].slice(0, 30);
   if (cur.opts.daily) store.data.daily = cur.opts.daily;
   store.save();
   const before = rankInfo(totalSolved() - 1), rank = rankInfo();
@@ -867,8 +871,13 @@ function giveClue() {
 // ------------------------------------------------------------------
 // 7. 사건 목록
 // ------------------------------------------------------------------
+const againList = () => store.data.again.map((a) => ({ ...a, prog: state.programs.concat(store.data.myPrograms).find((p) => programKey(p) === a.key) })).filter((a) => a.prog && state.kinds[a.kind]);
 function renderPrograms() {
   const next = state.course.find((c) => solvedIn(c) < CONCEPT_GOAL);
+  // 틀렸던 사건만 모아 다시 풀기. 어떤 실수였는지는 답이 되므로 적지 않는다.
+  const again = againList();
+  $("#again-list").innerHTML = !again.length ? "" : `<details class="stage again"><summary><h3 aria-level="2">틀렸던 사건 다시 풀기</h3><span class="prog">${again.length}건</span></summary>
+      <div class="card-grid">${again.map((a, i) => `<button class="card" data-again="${i}"><span class="title">${esc(a.prog.title)}</span><span class="meta">${esc(a.why)}</span><span class="state"></span></button>`).join("")}</div></details>`;
   $("#program-list").innerHTML = state.course.map((concept, ci) => {
     const list = programsOf(concept), done = solvedIn(concept);
     const open = concept === next || (!next && !ci); // 지금 할 곳만 펼친다
@@ -1216,7 +1225,7 @@ function bindEditor(ta, gutter) {
 // 12. 클릭 연결
 // ------------------------------------------------------------------
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-action],[data-nav],[data-prog],[data-myprog],[data-delmy],[data-motive],[data-lineq],[data-flow],[data-spot],[data-kind],#code-view .code-line");
+  const t = e.target.closest("[data-action],[data-nav],[data-again],[data-prog],[data-myprog],[data-delmy],[data-motive],[data-lineq],[data-flow],[data-spot],[data-kind],#code-view .code-line");
   if (!t) return;
   if (t.dataset.delmy !== undefined) {
     e.stopPropagation();
@@ -1225,6 +1234,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (t.dataset.nav) { e.preventDefault(); if (location.hash === "#" + t.dataset.nav) route(); else location.hash = t.dataset.nav; return; }
+  if (t.dataset.again !== undefined) { const a = againList()[Number(t.dataset.again)]; startCase(a.prog, { kind: a.kind }); return; }
   if (t.dataset.prog !== undefined) { startCase(state.programs[Number(t.dataset.prog)]); return; }
   if (t.dataset.myprog !== undefined) { startCase(store.data.myPrograms[Number(t.dataset.myprog)]); return; }
   if (t.dataset.motive !== undefined) { chooseMotive(Number(t.dataset.motive)); return; }

@@ -132,6 +132,30 @@ test("한 줄 확인: 고친 뒤 조건과 self 값의 흐름을 묻는다", asy
   }
 });
 
+test("틀렸던 사건과 틀린 문제만 다시 푼다", async (page) => {
+  await start(page, "battery", "colon");
+  await page.click("#btn-run");
+  await page.click('#code-view [data-line="1"]'); // 헛다리 한 번
+  await solveCurrent(page);
+  await page.click('.menu [data-nav="cases"]');
+  await page.click(".stage.again summary");
+  assert.match(await page.textContent('[data-again="0"]'), /배터리 알림.*헛다리 1번/s);
+  await page.click('[data-again="0"]');
+  await page.waitForFunction(() => state.cur?.c.kind === "colon" && !state.cur.solved);
+  await solveCurrent(page); // 이번에는 한 번에
+  await page.click('.menu [data-nav="cases"]');
+  assert.deepEqual(await page.evaluate(() => store.data.again), []);
+
+  await page.click('.menu [data-nav="predict"]');
+  await page.waitForSelector("#pr-code .code-line");
+  const code = await page.evaluate(() => predict.cur.code);
+  await page.fill("#pr-answer", "틀린 답"); await page.click('[data-pr="check"]');
+  await page.click('[data-pr="give"]');
+  await page.click('[data-pr="next"]');
+  await page.click('[data-topic="missed"]');
+  assert.equal(await page.evaluate(() => predict.cur.code), code);
+});
+
 test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await start(page, "grade", "boundary");
   await page.click("#btn-clue");
