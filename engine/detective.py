@@ -162,7 +162,7 @@ def run_code(src, inputs=None, files=None, watch=None, live=False):
         return tracer
 
     old_sleep, time.sleep = time.sleep, lambda _sec: None      # 기다리지 않고 바로 넘어간다
-    old_cwd = os.getcwd()
+    old_cwd, old_depth = os.getcwd(), sys.getrecursionlimit()
     workdir = tempfile.mkdtemp(prefix="case_")
     namespace = {"__name__": "__main__", "input": fake_input}
     try:
@@ -196,6 +196,7 @@ def run_code(src, inputs=None, files=None, watch=None, live=False):
         result["error"] = _runtime_error_info(e)
     finally:
         time.sleep = old_sleep
+        sys.setrecursionlimit(old_depth)
         os.chdir(old_cwd)
     result["output"] = out.getvalue()[:OUTPUT_LIMIT]
     return result

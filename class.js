@@ -47,7 +47,7 @@ async function addMaterials(fileList) {
 async function trySnippet(s, earlier) {
   let r;
   try { r = await engine.call({ action: "try", code: s.raw, earlier }, 30000); }
-  catch { r = { ok: false, code: s.raw, inputs: [], explain: { title: "실행이 끝나지 않아요", body: "끝나지 않는 반복이 있을 수 있어요." } }; }
+  catch (e) { r = { ok: false, code: s.raw, inputs: [], explain: { title: "실행해 보지 못했어요", body: whyStopped(e, "끝나지 않는 반복이 있을 수 있어요.") } }; }
   s.ok = r.ok; s.code = r.code; s.inputs = r.inputs; s.output = r.output || ""; s.cases = r.cases || 0; s.merged = !!r.merged;
   s.error = r.error; s.explain = r.explain;
   if (r.error && r.error.type === "ModuleNotFoundError") s.explain = { title: "이 사이트에서는 못 돌리는 코드예요", body: "창을 띄우거나 따로 설치해야 하는 기능(모듈)을 써요. 이 코드는 코랩에서 실행해 보세요." };
@@ -277,7 +277,7 @@ async function runRunner() {
     out.innerHTML = r.ok && !r.output
       ? '<p class="muted">에러 없이 잘 끝났어요. 화면에 보여 주라는 말(print)이 없어서 나온 글자는 없어요.</p>'
       : sceneHTML(r, r.output, r.explain);
-  } catch { out.innerHTML = '<p class="warn">실행이 끝나지 않아서 멈췄어요. 끝나지 않는 반복이 있는지 봐요.</p>'; return; }
+  } catch (e) { out.innerHTML = `<p class="warn">${whyStopped(e, "실행이 끝나지 않아서 멈췄어요. 끝나지 않는 반복이 있는지 봐요.")}</p>`; return; }
   const now = findWeek(w.week); // 실행하는 동안 다른 탭의 기록을 받아 왔을 수 있다
   if (now && klass.run !== null && !now.ran.includes(klass.run)) { now.ran.push(klass.run); store.save(); $(`[data-action=class-load][data-i="${klass.run}"]`)?.append(" ✓"); }
 }

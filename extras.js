@@ -370,7 +370,6 @@ async function runHackCommand(raw) {
   // 파이썬처럼 보이면 진짜로 실행한다.
   if (/^(print|for |while |if |import |def |[a-zA-Z_]\w*\s*=[^=]|\d+\s*[-+*/%])/.test(line) || /\bprint\(/.test(line)) {
     try {
-      await engine.ready;
       const r = await engine.call({ action: "run", code: line.replace(/;\s*/g, "\n"), inputs: [] }, 8000);
       if (r.output) hOut(hEsc(r.output.replace(/\n$/, "")), "w");
       if (r.error) {
@@ -378,7 +377,7 @@ async function runHackCommand(raw) {
         if (r.explain) brownSays(r.explain.title);
       }
       if (!r.output && !r.error) hOut("(출력 없음. print()로 보여 달라고 해 보세요)", "d");
-    } catch { hOut("파이썬 엔진이 아직 준비 중이에요.", "r"); }
+    } catch (e) { hOut(whyStopped(e, "실행이 끝나지 않아서 멈췄어요."), "r"); }
     return;
   }
   const [cmd, ...rest] = line.split(/\s+/);

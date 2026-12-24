@@ -48,35 +48,46 @@ const engine = {
   worker: null, ready: null, seq: 0, pending: new Map(),
   start() {
     this.worker = new Worker("worker.js", { type: "module" });
-    this.worker.onerror = (ev) => setStatus("err", "파이썬 엔진을 불러오지 못했어요. 최신 크롬이나 엣지에서 열어 주세요. (" + (ev.message || "worker error") + ")");
     this.ready = new Promise((resolve, reject) => {
+      const fail = (text) => { // 다음에 부를 때 처음부터 다시 받아 본다
+        setStatus("err", text);
+        this.ready = null;
+        this.worker.terminate();
+        reject(Object.assign(new Error("load"), { load: true }));
+      };
+      this.worker.onerror = (ev) => fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 최신 크롬이나 엣지에서 열어 주세요. (" + (ev.message || "worker error") + ")");
       this.worker.onmessage = (ev) => {
         const m = ev.data;
         if (m.type === "ready") { resolve(); setStatus("ok"); }
-        else if (m.type === "fatal") { reject(new Error(m.message)); setStatus("err", "파이썬 엔진을 불러오지 못했어요. 새로고침해 보세요. (" + m.message + ")"); }
+        else if (m.type === "fatal") fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 보세요. (" + m.message + ")");
         else if (m.type === "result") {
           const p = this.pending.get(m.id);
           if (!p) return;
           this.pending.delete(m.id);
           clearTimeout(p.timer);
-          m.error ? p.reject(new Error(m.error)) : p.resolve(m.data);
+          if (m.error) { p.reject(new Error(m.error)); this.restart(); } // 파이썬 자체가 쓰러졌으니 새로 켠다
+          else p.resolve(m.data);
         }
       };
     });
+    this.ready.catch(() => { /* 부르는 쪽에서 알린다 */ });
+  },
+  restart() {
+    this.worker.terminate();
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error("restart")); }
+    this.pending.clear();
+    setStatus("load");
+    this.start();
   },
   async call(req, timeoutMs = 10000) {
-    if (!this.ready) this.start();
+    if (!this.ready) { if (this.worker) setStatus("load"); this.start(); }
     await this.ready;
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         // 화면이 멈추지 않게 일꾼을 새로 띄운다
         this.pending.delete(id);
-        this.worker.terminate();
-        for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error("timeout")); }
-        this.pending.clear();
-        setStatus("load");
-        this.start();
+        this.restart();
         reject(new Error("timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
@@ -84,6 +95,8 @@ const engine = {
     });
   },
 };
+// 실행이 안 된 까닭: 파이썬을 못 받았으면 그렇게 말하고, 아니면 코드 이야기를 한다
+const whyStopped = (e, text) => (e.load ? "파이썬을 아직 불러오지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." : text);
 
 function setStatus(kind, text) {
   const el = $("#engine-status");
@@ -600,7 +613,7 @@ async function checkFix() {
   try {
     res = await engine.call({ action: "check", code, expected: cur.c.expected, inputs: cur.prog.inputs || [], files: cur.prog.files || {} });
   } catch (e) {
-    say("실행이 너무 오래 걸려서 멈췄어요. 혹시 끝나지 않는 반복을 만들지 않았나요?");
+    say(whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 혹시 끝나지 않는 반복을 만들지 않았나요?"));
     emit("fix-fail");
     return;
   }
@@ -841,7 +854,7 @@ async function makeCases(prefill) {
   try {
     res = await engine.call({ action: "build", code, inputs }, 30000);
   } catch (e) {
-    box.innerHTML = '<h4>만들어진 사건</h4><div class="errbox">실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.</div>';
+    box.innerHTML = '<h4>만들어진 사건</h4><div class="errbox">' + whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.") + "</div>";
     return;
   }
   if (!res.ok) {

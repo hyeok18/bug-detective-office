@@ -20,7 +20,7 @@ async function openCctv({ code, inputs = [], files = {}, title = "" }) {
   $("#cam-close").focus();
   let r;
   try { r = await engine.call({ action: "trace", code: cctv.code + "\n", inputs, files }, 15000); }
-  catch { camSay("실행이 너무 오래 걸려서 녹화하지 못했어요."); return; }
+  catch (e) { camSay(whyStopped(e, "실행이 너무 오래 걸려서 녹화하지 못했어요.")); return; }
   if (!camOpen()) return;
   if (!r.steps.length) {
     camSay(r.error

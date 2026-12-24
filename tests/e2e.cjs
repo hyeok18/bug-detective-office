@@ -455,6 +455,24 @@ test("편집기: 자동 들여쓰기를 써도 되돌리기가 된다", async (p
   assert.equal(await text(), "");
 });
 
+test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이 돌아오면 그대로 이어진다", async (page, ctx) => {
+  await ctx.route("**/detective.py", (r) => r.abort());
+  await page.reload();
+  await page.waitForSelector("#engine-status.err", { state: "attached", timeout: 60000 });
+  await start(page, "grade", "boundary");
+  await page.click("#btn-run");
+  await page.evaluate(() => { state.cur.step = 5; goArrest(""); setEditor($("#editor"), state.cur.prog.code); });
+  await page.click('[data-action="check-fix"]');
+  await page.waitForFunction(() => /인터넷 연결/.test($("#brown-say").textContent), null, { timeout: 60000 });
+  await ctx.unroute("**/detective.py");
+  await page.click('[data-action="check-fix"]');
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  // 파이썬 자체가 쓰러지는 코드 뒤에도 깨끗하게 다시 켜진다
+  const run = (code) => page.evaluate((c) => engine.call({ action: "run", code: c, inputs: [] }).then((r) => r.output, () => "멈춤"), code);
+  assert.equal(await run("class A:\n    def __getattr__(self, k):\n        return self.x\nA().y\n"), "멈춤");
+  assert.equal(await run("print(1)"), "1\n");
+});
+
 test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => {
   await page.addInitScript(() => { for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("막힘", "SecurityError"); } }); });
   await page.reload(); await page.waitForFunction(() => state.programs.length);
