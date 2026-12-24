@@ -131,7 +131,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if (!localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
+  if ($("#in-app").classList.contains("hidden") && !localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
@@ -589,3 +589,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 
 // 아이폰·아이패드(아이패드는 맥이라고 말한다)에서만 기록이 지워질 수 있다고 알린다
 if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) $("#ios-note").classList.remove("hidden");
+
+// 단체방의 링크를 누르면 카카오톡 안의 브라우저로 열린다. 크롬·사파리와 저장 공간이 달라 기록이 갈라지니 먼저 알려 준다.
+if (/KAKAOTALK/i.test(navigator.userAgent) && !sessionStorage.getItem("bdo-stay-inside")) $("#in-app").classList.remove("hidden");
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-action]")?.dataset.action;
+  if (a === "open-outside") {
+    location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+    setTimeout(() => $("#in-app-help").classList.remove("hidden"), 1200);
+  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); sessionStorage.setItem("bdo-stay-inside", "1"); if (!localStorage.getItem(TOUR_KEY) && location.hash.length < 2) openTour(); }
+});

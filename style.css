@@ -102,6 +102,8 @@ b { color: #fff; }
 .engine-status { text-align: center; font-size: 13px; padding: 4px; color: var(--duck); }
 .engine-status::before { content: "[ LOADING ] "; }
 .engine-status.ok { display: none; }
+.in-app { padding: 8px 16px 10px; border-bottom: 1px solid var(--line); text-align: center; font-size: 14px; }
+.in-app p { margin: 0 0 4px; }
 .engine-status.err { color: var(--bad); }
 .engine-status.err::before { content: "[ ERROR ] "; }
 
@@ -373,7 +375,7 @@ h4 i { font-style: normal; font-family: var(--sans); font-weight: 500; letter-sp
 .how-step em { display: block; font-style: normal; font-family: var(--sans); font-size: 14px; color: var(--neon); }
 
 /* ── 해커 놀이터 ── */
-body.hack-mode .topbar, body.hack-mode .foot, body.hack-mode .engine-status { display: none; }
+body.hack-mode .topbar, body.hack-mode .foot, body.hack-mode .engine-status, body.hack-mode .in-app { display: none; }
 body.hack-mode main { max-width: none; padding: 0; }
 #view-hack { position: fixed; inset: 0; z-index: 30; background: #000; overflow: hidden; }
 #view-hack.active { display: block; }

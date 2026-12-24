@@ -267,6 +267,17 @@ test("에러 사전: 메시지를 통째로 붙여 넣으면 꼭 맞는 풀이 �
   assert.equal(await page.locator(".dict-item[open] .dict-ex").count(), 1);
 });
 
+test("카카오톡 안에서 열면 바깥 브라우저로 여는 길을 알려 준다", async (page, ctx) => {
+  assert.ok(await page.locator("#in-app").isHidden());
+  const inside = await ctx.newPage();
+  await inside.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36;KAKAOTALK 2410990" }));
+  await inside.goto(page.url().split("#")[0] + "#team/K7QF06");
+  await inside.waitForSelector("#in-app:not(.hidden)");
+  await inside.click('[data-action="stay-inside"]');
+  await inside.reload(); await inside.waitForSelector('[data-team="go"]');
+  assert.ok(await inside.locator("#in-app").isHidden());
+});
+
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
   await page.click('.menu [data-nav="cases"]');
   await page.click('[data-nav="team"]');

@@ -74,7 +74,7 @@ QUIZZES = [
     q("반복문 (for, range)", 1, 'for i in range(3):\n    print(i)\n',
       "range(3)은 0, 1, 2예요. 0부터 시작하고 3은 빠져요."),
     q("반복문 (for, range)", 1, 'for i in range(2, 10, 3):\n    print(i, end=" ")\n',
-      "2부터 3씩 커지고 10은 넘지 않아요. 2, 5, 8이에요."),
+      "2부터 3씩 커지고 끝값 10은 포함하지 않아요. 2, 5, 8이에요."),
     q("반복문 (for, range)", 2, 'for i in range(17, 5, -4):\n    print(i, end=" ")\n',
       "17에서 4씩 줄어들고, 끝값 5는 포함하지 않아요. 17, 13, 9예요."),
     q("반복문 (for, range)", 2, 'print(len(range(25, 8, -1)))\nprint(list(range(5, 1)))\n',
@@ -173,7 +173,7 @@ QUIZZES = [
     q("문자열", 1, 's = "banana"\nprint(s.count("a"))\nprint(s.find("n"))\nprint(s.replace("a", "o"))\n',
       "count는 개수, find는 처음 나온 번호(0부터), replace는 바꾼 새 문자열이에요."),
     q("문자열", 2, 's = "duck"\ns[0] = "l"\nprint(s)\n',
-      "문자열은 한 글자만 바꿀 수 없어서 TypeError가 나요. replace()나 이어 붙이기로 새로 만들어야 해요."),
+      "문자열은 글자 하나만 콕 집어 바꿀 수 없어서 TypeError가 나요. replace()나 이어 붙이기로 새로 만들어야 해요."),
     q("문자열", 2, 'name = "브라운"\nn = 3\nprint(f"{name}: {n * 2}개")\nprint("{name}")\n',
       "f를 붙인 문자열만 중괄호 안을 계산해요. f가 없으면 글자 그대로 나와요."),
 
