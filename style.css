@@ -516,6 +516,8 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .week-what { font-family: var(--sans); color: #fff; }
 .week-prog { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .week-prog.all { color: var(--neon); }
+.class-sample { margin-top: 32px; }
+.class-sample p { margin: 8px 0 0; font-size: 13.5px; }
 #class-weeks { margin-top: 36px; }
 .wk { margin: 34px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
 .tick { color: var(--neon); text-shadow: var(--neon-glow); }

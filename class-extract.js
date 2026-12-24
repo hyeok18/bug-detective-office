@@ -359,12 +359,17 @@ async function readPptx(file, onStep) {
 async function readNotebook(file) {
   const nb = JSON.parse(await file.text());
   const pages = [], snippets = [];
+  let topic = ""; // 코드 칸 바로 위의 제목. 그 코드의 이름으로 쓴다.
   (nb.cells || []).forEach((c, i) => {
     const src = Array.isArray(c.source) ? c.source.join("") : String(c.source || "");
     if (c.cell_type === "code") {
       const code = src.split("\n").filter((l) => !/^\s*[!%]/.test(l)).join("\n").trimEnd();
-      if (code.trim()) snippets.push({ page: i + 1, code: code + "\n" });
-    } else pages.push({ n: i + 1, title: (src.match(/^#+\s*(.+)$/m) || [])[1] || "", lines: src.split("\n").map((text) => ({ x: 0, unit: 1, text, block: 0 })) });
+      if (code.trim()) snippets.push({ page: i + 1, code: code + "\n", topic });
+    } else {
+      const heads = src.match(/^#+\s*.+$/gm);
+      if (heads) topic = heads[heads.length - 1].replace(/<[^>]+>|[#*`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+      pages.push({ n: i + 1, title: (src.match(/^#+\s*(.+)$/m) || [])[1] || "", lines: src.split("\n").map((text) => ({ x: 0, unit: 1, text, block: 0 })) });
+    }
   });
   return { pages, snippets };
 }

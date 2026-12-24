@@ -212,6 +212,26 @@ test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
   await page.waitForFunction(() => !state.cur.solved && state.cur.opts.week === 3);
 });
 
+test("수업 자료: 예시 자료로 해 보고, 진짜 자료를 넣으면 예시는 사라진다", async (page) => {
+  await page.click('.menu [data-nav="class"]');
+  await page.click('[data-action="class-sample"]');
+  await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
+  assert.equal(await page.locator(".snip.ok").count(), 3);
+  assert.ok(!(await page.isVisible("#class-sample")));
+  await page.click('[data-action="class-save"]');
+  await page.waitForSelector("#wk-run");
+  assert.match(await page.textContent("#class-week"), /예시는 저절로 사라져요/);
+  assert.deepEqual(await page.evaluate(() => store.data.weeks[0].snippets.map((s) => s.title)), ["하나씩 꺼내기", "합계 구하기", "조건에 맞는 것만 고르기"]);
+  await page.click('[data-action="class-case"]');
+  await page.waitForFunction(() => state.cur?.opts.week === 1);
+  await solveCurrent(page);
+  await page.evaluate(() => (location.hash = "class"));
+  await page.setInputFiles("#class-file", { name: "1주차_출력.py", mimeType: "text/x-python", buffer: Buffer.from("for i in range(3):\n    print('안녕', i)\n") });
+  await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
+  await page.click('[data-action="class-save"]');
+  await page.waitForSelector("#wk-run");
+  assert.deepEqual(await page.evaluate(() => store.data.weeks.map((w) => [w.week, w.files, w.snippets.length])), [[1, ["1주차_출력.py"], 1]]);
+});
 test("수업 자료: 고치던 코드는 다른 자료를 더 넣어도 남고, 저장할 때 확인한다", async (page) => {
   await page.click('.menu [data-nav="class"]');
   const add = (name, code) => page.setInputFiles("#class-file", { name, mimeType: "text/x-python", buffer: Buffer.from(code) });

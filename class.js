@@ -16,6 +16,7 @@ async function addMaterials(fileList) {
   if (!files.length) return;
   if (klass.busy) { toast("앞에 넣은 자료를 아직 읽고 있어요. 다 읽으면 다시 넣어 주세요."); return; }
   klass.busy = true;
+  $("#class-sample").classList.add("hidden");
   const msg = (t) => { $("#class-msg").innerHTML = t; };
   const bad = [];
   let photoWeek = null; // 한꺼번에 넣은 사진은 같은 주차로 본다
@@ -69,6 +70,20 @@ async function checkSnippets(m) {
   m.snippets = m.snippets.filter((s) => !(s.ok && !s.output && !s.cases) && !(s.raw.trim().split("\n").length === 1 && !s.ok));
 }
 
+// 자료가 아직 없는 사람도 해 볼 수 있게, 직접 지은 예시 실습 파일을 넣어 준다.
+// 진짜 자료를 저장하면 예시 묶음은 저절로 사라진다.
+const SAMPLE_FILE = "브라운의 예시 자료 1주차.ipynb";
+const SAMPLE_CELLS = [
+  "# 1주차 예시 자료: 조건문과 반복문\n## 하나씩 꺼내기\n리스트에 든 값을 for 반복문으로 하나씩 꺼내고, if 조건문으로 골라내요.",
+  { code: 'snacks = ["빵", "우유", "사과"]\nfor snack in snacks:\n    print(snack, "주세요")\n' },
+  "## 합계 구하기\n반복문이 돌 때마다 변수에 값을 더해서 쌓아요.",
+  { code: 'prices = [1500, 1200, 2000]\ntotal = 0\nfor price in prices:\n    total = total + price\nprint("합계:", total, "원")\n' },
+  "## 조건에 맞는 것만 고르기\nif와 else로 나누어 처리해요.",
+  { code: 'steps = [3200, 8500, 10000, 6100]\ncount = 0\nfor step in steps:\n    if step >= 8000:\n        print(step, "목표 달성")\n        count = count + 1\n    else:\n        print(step, "조금 더")\nprint("달성한 날:", count)\n' },
+];
+const sampleFile = () => new File([JSON.stringify({ cells: SAMPLE_CELLS.map((c) => ({ cell_type: c.code ? "code" : "markdown", source: c.code || c })) })], SAMPLE_FILE);
+const isSample = (w) => w.files.length === 1 && w.files[0] === SAMPLE_FILE;
+
 // ------------------------------------------------------------------
 // 2. 찾은 코드 확인
 // ------------------------------------------------------------------
@@ -77,6 +92,7 @@ const pageName = (m, n) => (m.kind === "py" ? "" : m.kind === "ipynb" ? `${n}번
 function renderReview() {
   const box = $("#class-review");
   box.classList.toggle("hidden", !klass.files.length);
+  $("#class-sample").classList.toggle("hidden", klass.busy || klass.files.length > 0 || weeks().length > 0);
   $("#class-review-list").innerHTML = klass.files.map((m, fi) => {
     const found = conceptsIn(m).map((c) => c.name);
     const good = m.snippets.filter((s) => s.ok).length;
@@ -153,6 +169,7 @@ async function recheckEdited() {
 
 function saveMaterials() {
   let last = null;
+  if (klass.files.some((m) => m.name !== SAMPLE_FILE)) store.data.weeks = weeks().filter((w) => !isSample(w));
   for (const m of klass.files) {
     let w = findWeek(m.week);
     if (!w) { w = { week: m.week, files: [], concepts: [], snippets: [], solved: [], ran: [], reviewed: 0, read: false }; weeks().push(w); }
@@ -164,7 +181,7 @@ function saveMaterials() {
     }
     for (const s of m.snippets.filter((s) => s.ok && s.on)) {
       if (w.snippets.some((x) => x.code === s.code)) continue;
-      const title = (m.pages.find((p) => p.n === s.page)?.title || m.name.replace(/\.[^.]+$/, "")).slice(0, 40);
+      const title = (s.topic || m.pages.find((p) => p.n === s.page)?.title || m.name.replace(/\.[^.]+$/, "")).slice(0, 40);
       const same = w.snippets.filter((x) => x.title === title || x.title.startsWith(title + " #")).length;
       w.snippets.push({ title: same ? `${title} #${same + 1}` : title, where: pageName(m, s.page), code: s.code, inputs: s.inputs || [], cases: s.cases });
     }
@@ -234,7 +251,7 @@ function renderWeek(w) {
   $("#class-week").innerHTML = `
     <p><a href="#class">← 주차 목록</a></p>
     <h2>${w.week}주차 공부</h2>
-    <p class="sub">${w.files.map(esc).join(", ")}</p>
+    <p class="sub">${w.files.map(esc).join(", ")}${isSample(w) ? " · 교수님 자료를 넣으면 이 예시는 저절로 사라져요." : ""}</p>
     <section class="wk">${head("이번 주 개념", w.read)}
       ${cs.map(card).join("") || '<p class="muted">자료에서 아는 개념을 못 찾았어요.</p>'}
       ${more.length ? `<details class="more-concepts"><summary>함께 나온 개념 ${more.length}개: ${more.map((c) => esc(c.name)).join(", ")}</summary>${more.map(card).join("")}</details>` : ""}
@@ -322,6 +339,7 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   const a = t.dataset.action, w = klass.week;
   if (a === "class-pick") $("#class-file").click();
+  else if (a === "class-sample") addMaterials([sampleFile()]);
   else if (a === "class-drop") { klass.files.splice(Number(t.dataset.i), 1); renderReview(); }
   else if (a === "class-recheck") { t.textContent = "확인하는 중…"; recheck(t.dataset.id); }
   else if (a === "class-save") {
