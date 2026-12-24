@@ -984,9 +984,13 @@ const GLYPHS = {
 const changedLine = (bad, good) => { const b = bad.split("\n"), n = good.split("\n").findIndex((l, i) => l !== b[i]); return n + 1; };
 const exampleHTML = (code, line, mark) => `<div class="label">${mark === "bad" ? "에러가 나는 코드" : "고친 코드"}</div><div class="code-view">` +
   highlightPy(code.replace(/\n$/, "")).map((h, i) => `<div class="code-line${i + 1 === line ? " " + mark : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("") + "</div>";
+// 코랩의 파이썬은 이 사이트의 파이썬보다 조금 옛것이라 같은 에러를 다르게 말하기도 한다. [코랩의 말, 여기의 말]
+const OLD_WORDS = [["is an invalid keyword argument", "unexpected keyword argument"], ["arg is an empty sequence", "is empty"],
+  ["keyboardinterrupt", "toolong"]]; // 끝나지 않는 코드를 코랩에서 정지 버튼으로 멈추면 KeyboardInterrupt가 나온다
 function renderDictionary() {
   renderTerms();
-  const q = ($("#dict-search").value || "").trim().toLowerCase();
+  let q = ($("#dict-search").value || "").trim().toLowerCase();
+  for (const [theirs, ours] of OLD_WORDS) q = q.replace(theirs, ours);
   const met = store.data.errorsMet;
   const pasted = new Set(); // 메시지를 통째로 붙여 넣으면 가장 꼭 맞는 풀이 하나만
   const items = state.errorGuide.filter((g) => {

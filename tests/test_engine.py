@@ -114,6 +114,8 @@ class Explain(unittest.TestCase):
             self.assertIn(word, d.explain_error(d.run_code(code)["error"])["body"], code)
         # 따옴표 안의 글자를 보고 엉뚱한 말을 하지 않는다
         self.assertNotIn(">=", d.explain_error(d.run_code('x = "a => b" 5 5')["error"])["body"])
+        self.assertIn("import math", d.explain_error(d.run_code("print(math.pi)")["error"])["body"])
+        self.assertIn("format()", d.explain_error(d.run_code('print("{} {}".format(1))')["error"])["body"])
 
 
 class Trace(unittest.TestCase):

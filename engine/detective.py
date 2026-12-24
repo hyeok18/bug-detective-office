@@ -1619,6 +1619,11 @@ def explain_error(err):
     if m and err["type"] == "ModuleNotFoundError" and m[1] in _OUTSIDE_MODULES:
         return {"title": "이 사이트에는 없는 모듈이에요",
                 "body": "%s 모듈은 따로 설치하거나 창을 띄워야 해서 여기서는 못 써요. 코드가 틀린 것은 아니니 코랩에서 실행해 보세요." % m[1]}
+    m = re.match(r"name '(math|random|time|datetime|os|sys|json|csv|re)' is not defined", err["message"])
+    if m:
+        return {"title": "그런 이름은 없어요", "body": "%s 모듈을 쓰려면 맨 위에 import %s 줄이 있어야 해요." % (m[1], m[1])}
+    if err["message"].startswith("Replacement index"):
+        return {"title": "없는 번호를 꺼냈어요", "body": "중괄호 { }의 개수보다 format()에 넣은 값이 적어요. 개수를 똑같이 맞추세요."}
     m = re.match(r"'(\w+)' object has no attribute '(\w+)'", err["message"])
     if m and err["type"] == "AttributeError":
         hint = _METHOD_HINTS.get(m.groups())
