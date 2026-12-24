@@ -360,9 +360,9 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 .mat-week input { width: 2.6em; font: inherit; color: var(--strong); background: none; border: none; border-bottom: 2px solid var(--green); text-align: center; border-radius: 0; }
 .mat-name { color: var(--strong); font-weight: 700; overflow-wrap: anywhere; }
 .snip-row { display: flex; gap: 8px; }
-.snip-row > input[type=checkbox] { margin-top: 9px; }
-.snip { flex: 1; min-width: 0; padding: 6px 0; }
-.snip summary { cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snip-row > input[type=checkbox] { height: 44px; width: 44px; line-height: 44px; }
+.snip { flex: 1; min-width: 0; padding: 0; }
+.snip summary { cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 44px; }
 .snip summary::-webkit-details-marker { display: none; }
 .snip summary code { color: var(--strong); font-size: 15px; }
 .snip-state { font-weight: 700; }
