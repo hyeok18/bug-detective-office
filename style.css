@@ -493,7 +493,9 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .snip summary::-webkit-details-marker { display: none; }
 .snip summary::before { content: "▸ "; color: var(--dim); }
 .snip[open] summary::before { content: "▾ "; }
-.snip summary input { accent-color: var(--neon); width: 17px; height: 17px; vertical-align: -3px; }
+.snip summary input { vertical-align: -1px; margin-right: 6px; }
+.more-concepts { margin: 0 0 22px; }
+.more-concepts summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
 .snip summary code { font-family: var(--mono); color: var(--code-ink); }
 .snip-state { font-family: var(--sans); font-weight: 700; font-size: 13px; }
 .snip.ok .snip-state { color: var(--neon); }
