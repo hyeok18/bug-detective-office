@@ -209,7 +209,7 @@ function renderClass(arg) {
   $("#class-home").classList.toggle("hidden", !!w);
   $("#class-week").classList.toggle("hidden", !w);
   if (w) { renderWeek(w); return; }
-  $("#class-weeks").innerHTML = weeks().length ? `<h3>주차별 공부</h3>` + weeks().map((x) => {
+  $("#class-weeks").innerHTML = weeks().length ? `<h3 aria-level="2">주차별 공부</h3>` + weeks().map((x) => {
     const steps = weekSteps(x), done = steps.filter((s) => s[1]).length;
     return `<a class="week-row" href="#class/${x.week}"><span class="week-no">${x.week}주차</span>
       <span class="week-what">${weekConcepts(x).filter((c) => !c.old).slice(0, 3).map((c) => esc(c.name)).join(", ") || esc(x.files[0] || "")}</span>
@@ -224,7 +224,7 @@ function renderClass(arg) {
 function renderWeek(w) {
   const cs = weekConcepts(w), tick = (ok) => (ok ? '<span class="tick">✓</span>' : "");
   let no = 0;
-  const head = (name, ok) => `<h3><span class="muted">${++no}.</span> ${name} ${tick(ok)}</h3>`;
+  const head = (name, ok) => `<h3 aria-level="2"><span class="muted">${++no}.</span> ${name} ${tick(ok)}</h3>`;
   const card = (c) => `<div class="concept"><h5>${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
         <p>${glossHTML(esc(c.say))}</p><pre class="ex">${esc(c.example)}</pre>
         <p class="trap"><b>자주 하는 실수</b> ${esc(c.trap)}</p>

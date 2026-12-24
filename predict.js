@@ -101,7 +101,7 @@ function finishQuiz(right) {
   $("#pr-answer").disabled = $("#pr-error").disabled = true;
   $("#pr-check").classList.add("hidden");
   $("#pr-after").classList.remove("hidden");
-  $("#pr-result").innerHTML = `<h3 class="${right ? "" : "muted"}">${right ? (predict.tries ? "맞았어요! 끝까지 잘 찾아냈어요." : "한 번에 맞혔어요!") : "이렇게 나와요."}</h3>
+  $("#pr-result").innerHTML = `<h3 aria-level="2" class="${right ? "" : "muted"}">${right ? (predict.tries ? "맞았어요! 끝까지 잘 찾아냈어요." : "한 번에 맞혔어요!") : "이렇게 나와요."}</h3>
     ${q.output ? `<div class="label">실제 결과</div><pre class="out">${esc(q.output)}</pre>` : ""}
     ${q.error ? `<div class="errbox"><div class="en">${esc(q.error.text.replace("<사건 코드>", "코드"))}</div><div class="ko"><b>${esc(q.explain.title)}</b></div></div>` : ""}
     <p>${glossHTML(esc(q.why))}</p>`;

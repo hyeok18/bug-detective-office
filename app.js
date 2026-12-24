@@ -662,7 +662,7 @@ function solvePractice() {
   state.cur.solved = true;
   const p = $("#solved-panel");
   p.classList.remove("hidden");
-  p.innerHTML = `<h3>연습 사건 해결!</h3>
+  p.innerHTML = `<h3 aria-level="2">연습 사건 해결!</h3>
     <p>방금 한 순서가 전부예요: <b>읽기 → 실행 → 틀린 줄 → 이유 → 고치기</b>.</p>
     <div class="editor-actions"><button class="btn primary" data-action="first-case">진짜 첫 사건 맡기</button></div>`;
   setStep(6);
@@ -694,7 +694,7 @@ function solve(code) {
   const p = $("#solved-panel");
   p.classList.remove("hidden");
   p.innerHTML = `
-    <h3>사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
+    <h3 aria-level="2">사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
     <p>사건 이름은 <b>${esc(cur.c.name)}</b>이었어요.${s.attempts === 1 ? " 처음 잡은 버그라 현상수배 명단에 체포 도장을 찍었어요." : ""}</p>
     ${rank.name !== before.name ? `<p class="rankup">승진! 이제 <b>${rank.name}</b>이에요.</p>` : ""}
     <div class="label">틀린 줄 (범인)</div>${fixLines("before", bugLines)}
@@ -725,7 +725,7 @@ async function lineQuiz() {
   if (!q?.ok) { box.innerHTML = '<p class="muted">이 코드로는 낼 질문이 없어요. 다음 사건으로 가 볼까요?</p>'; return; }
   cur.lineQuiz = q;
   const lines = highlightPy(code.replace(/\n$/, ""));
-  box.innerHTML = `<h4>브라운의 질문 <i>고친 코드에서 이 줄이 없으면 어떻게 될까요?</i></h4>
+  box.innerHTML = `<h4 aria-level="2">브라운의 질문 <i>고친 코드에서 이 줄이 없으면 어떻게 될까요?</i></h4>
     <div class="code-view">${lines.map((h, i) => `<div class="code-line${i + 1 === q.line ? " culprit" : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("")}</div>
     <div class="options">${q.options.map((o, i) => `<button class="option" data-lineq="${i}">${o.kind === "out" ? "이렇게 나와요<pre>" + esc(o.text.replace(/\n$/, "")) + "</pre>" : esc(o.text)}</button>`).join("")}</div>
     <p id="line-quiz-why" class="hidden"></p>`;
@@ -784,7 +784,7 @@ function renderPrograms() {
     const list = programsOf(concept), done = solvedIn(concept);
     const open = innerWidth > 900 || concept === next || (!next && !ci); // 휴대폰에서는 지금 할 곳만 펼친다
     return `<details class="stage${done >= CONCEPT_GOAL ? " done" : ""}${concept === next ? " next" : ""}"${open ? " open" : ""}>
-      <summary><h3><span class="no">${String(ci + 1).padStart(2, "0")}</span> ${esc(concept)}
+      <summary><h3 aria-level="2"><span class="no">${String(ci + 1).padStart(2, "0")}</span> ${esc(concept)}
         <span class="prog">${"■".repeat(done)}${"□".repeat(list.length - done)}${concept === next ? " 여기부터 해요" : ""}</span></h3></summary>
       <div class="card-grid">${list.map((p) => `
         <button class="card" data-prog="${state.programs.indexOf(p)}">
@@ -854,28 +854,28 @@ async function makeCases(prefill) {
   const inputs = $("#maker-inputs").value.split("\n").map((s) => s.replace(/\r$/, ""));
   while (inputs.length && inputs[inputs.length - 1] === "") inputs.pop();
   const box = $("#maker-result");
-  if (!code.trim()) { box.innerHTML = '<h4>만들어진 사건</h4><p class="muted">먼저 코드를 붙여 넣어 주세요.</p>'; return; }
-  box.innerHTML = '<h4>만들어진 사건</h4><p class="muted">브라운이 코드를 실행해 보고 실수를 심는 중이에요…</p>';
+  if (!code.trim()) { box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p class="muted">먼저 코드를 붙여 넣어 주세요.</p>'; return; }
+  box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p class="muted">브라운이 코드를 실행해 보고 실수를 심는 중이에요…</p>';
   let res;
   try {
     res = await engine.call({ action: "build", code, inputs }, 30000);
   } catch (e) {
-    box.innerHTML = '<h4>만들어진 사건</h4><div class="errbox">' + whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.") + "</div>";
+    box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><div class="errbox">' + whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.") + "</div>";
     return;
   }
   if (!res.ok) {
     const e = res.error, ex = res.explain;
-    if (!e) { box.innerHTML = `<h4>만들어진 사건</h4><p><b>${esc(ex.title)}</b><br>${esc(ex.body)}</p>`; return; }
+    if (!e) { box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4><p><b>${esc(ex.title)}</b><br>${esc(ex.body)}</p>`; return; }
     let extra = "";
     if (e.type === "InputShortage") extra = "<p>코드에 input()이 있어요. 아래 <b>예시 입력</b> 칸에 input()이 부르는 횟수만큼 값을 한 줄에 하나씩 적어 주세요.</p>";
     if (e.type === "FileNotFoundError") extra = "<p>이 코드는 미리 있는 파일을 읽어요. 파일을 만드는(쓰는) 코드를 앞에 함께 붙여 넣어 주세요.</p>";
-    box.innerHTML = `<h4>만들어진 사건</h4>
+    box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4>
       <p>붙여 넣은 코드가 <b>먼저 제대로 돌아가야</b> 사건을 만들 수 있어요. 지금은 에러가 나요.</p>
       <div class="errbox"><div class="en">${esc(e.text)}</div>${ex ? `<div class="ko">${BROWN_FACE}<b>${esc(ex.title)}</b><br>${esc(ex.body)}</div>` : ""}</div>${extra}`;
     return;
   }
   if (!res.cases.length) {
-    box.innerHTML = '<h4>만들어진 사건</h4><p>이 코드에서는 사건을 만들 수 없었어요. 조건문이나 반복문, 문자열이 들어 있는 조금 더 긴 코드를 넣어 보세요.</p>';
+    box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p>이 코드에서는 사건을 만들 수 없었어요. 조건문이나 반복문, 문자열이 들어 있는 조금 더 긴 코드를 넣어 보세요.</p>';
     return;
   }
   const prog = { title, code, inputs, concept: "내 코드", client: "탐정 도일남 본인", story: "수업에서 받은 코드에 누군가 몰래 실수를 심었어요! 범인을 찾아 주세요." };
@@ -887,13 +887,13 @@ async function makeCases(prefill) {
   const counts = {};
   for (const c of res.cases) counts[c.kind] = (counts[c.kind] || 0) + 1;
   const link = location.origin + location.pathname + "#share=" + b64encode(JSON.stringify({ t: title, c: code, i: inputs }));
-  box.innerHTML = `<h4>만들어진 사건</h4>
+  box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4>
     <p>사건 <b>${res.cases.length}개</b>를 만들었어요! 이 코드에 들어 있는 문법으로만 만들었으니, 안 배운 내용은 나오지 않아요.</p>
     <div class="kind-chips">${Object.entries(counts).map(([k, n]) => `<span class="chip">${esc((state.kinds[k] || {}).name || k)} ${n}</span>`).join("")}</div>
     <div class="editor-actions"><button class="btn primary" data-action="play-made">이 코드로 사건 풀기</button>
       <button class="btn" data-action="cctv-made">CCTV로 한 줄씩 보기</button></div>
     <div class="share"><div class="label">친구에게 이 사건 파일 보내기 (링크에 코드가 담겨 있어요)</div>
-      <input type="text" readonly value="${esc(link)}" data-action="select-link">
+      <input type="text" readonly aria-label="이 사건을 여는 링크" value="${esc(link)}" data-action="select-link">
       <button class="btn small" data-action="copy-link">링크 복사</button></div>
     <p class="note">사건 파일은 <b>사건 받기</b> 화면의 <b>내가 만든 사건 파일</b>에도 저장돼요.</p>`;
 }

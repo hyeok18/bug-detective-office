@@ -50,7 +50,7 @@ async function renderTeam(arg) {
   box.innerHTML = `<p class="team-code">${team.code}</p>
     <p class="sub"><b>${esc(state.course[got.upto])}</b>까지에서 나온 사건 ${TEAM_SIZE}건이에요. 이 링크를 연 사람은 모두 똑같은 사건을 받아요.</p>
     <label class="label" for="team-link">같이 풀 사람에게 보내기</label>
-    <div class="share-row"><input type="text" id="team-link" readonly value="${esc(teamLink())}"><button class="btn small" data-team="copy">링크 복사</button></div>
+    <div class="share-row"><input type="text" id="team-link" aria-label="합동 수사 링크" readonly value="${esc(teamLink())}"><button class="btn small" data-team="copy">링크 복사</button></div>
     <ul class="team-rules"><li>시간은 <b>수사 시작</b>을 누른 때부터 재요. 다 같이 "시작!" 하고 눌러요.</li>
       <li>헛다리를 짚으면 ${PENALTY.wrong}초, 단서를 받으면 ${PENALTY.clue}초, 정답을 보면 ${PENALTY.answer}초가 더해져요.</li></ul>
     <div class="editor-actions"><button class="btn primary" data-team="go">${log ? `이어서 수사하기 (${log.done.length + 1} / ${TEAM_SIZE})` : "수사 시작"}</button></div>`;
