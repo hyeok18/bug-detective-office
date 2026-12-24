@@ -632,6 +632,10 @@ function fixAdvice(c, code, run) {
   const tidy = (t) => t.replace(/\s+$/, "").split("\n").map((l) => l.trimEnd());
   const before = tidy(c.code), now = tidy(code), squash = (t) => t.replace(/\s+/g, "");
   if (before.join("\n") === now.join("\n")) return `아직 바뀐 곳이 없어요. <b>${c.culprits.join(", ")}번째 줄</b>을 고친 다음 실행해요.`;
+  const filled = (ls) => ls.filter((l) => l.trim()).join("\n");
+  if (filled(before) === filled(now)) return "빈 줄만 달라졌어요. 빈 줄은 있어도 없어도 결과가 같아요. <b>틀린 줄</b>을 고쳐 봐요.";
+  const without = filled(before.filter((_, i) => i !== c.culprits[0] - 1));
+  if (c.culprits.length === 1 && filled(now.filter((l) => !/^\s*#/.test(l) || before.includes(l))) === without) return "틀린 줄을 통째로 없애면 <b>그 줄이 하던 일</b>도 사라져요. 줄은 그대로 두고 틀린 곳만 고쳐 봐요.";
   if (before.length === now.length) {
     const touched = now.flatMap((l, i) => (l !== before[i] ? [i + 1] : []));
     const extra = touched.filter((n) => !c.culprits.includes(n));
@@ -639,7 +643,9 @@ function fixAdvice(c, code, run) {
     if (extra.length && !run.ok && extra.includes(run.error?.line)) return `범인 줄은 고쳤는데, 함께 바뀐 <b>${run.error.line}번째 줄</b>에서 에러가 나요. 그 줄은 원래대로 두어도 돼요.`;
   }
   if (!run.ok) {
-    const same = c.error && run.error?.type === c.error.type && run.error.message === c.error.message && run.error.line === c.error.line;
+    const at = (ls, e) => (ls[e.line - 1] || "").trim(); // 줄을 더하거나 빼면 번호는 밀리니 줄의 글자로 견준다
+    const same = c.error && run.error?.type === c.error.type && run.error.message.replace(/\d+/g, "") === c.error.message.replace(/\d+/g, "") && at(now, run.error) === at(before, c.error);
+    if (!same && run.error?.type === "IndentationError" && run.error.line) return `<b>${run.error.line}번째 줄</b> 근처에서 <b>들여쓰기</b>가 어긋났어요. 줄 앞의 빈칸이 위아래 줄과 맞는지 봐요.`;
     return same ? "처음과 <b>똑같은 에러</b>가 나요. 아직 원인이 그대로 남아 있다는 뜻이에요. 단서를 하나 받아 봐도 좋아요."
       : c.error ? "에러가 <b>다른 것으로 바뀌었어요</b>. 하나는 움직였다는 뜻이에요! 아래 새 에러를 읽어 봐요."
         : "이번에는 새 에러가 생겼어요. 아래 <b>실행 결과</b>를 보고, 방금 고친 줄을 다시 봐요.";
