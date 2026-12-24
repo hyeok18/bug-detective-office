@@ -113,16 +113,16 @@ function renderReview() {
 }
 function reviewSnippet(m, s, fi, si) {
   const id = `${fi}-${si}`, where = pageName(m, s.page), first = s.raw.trim().split("\n")[0];
-  return `<details class="snip ${s.ok ? "ok" : "no"}" data-snip="${id}" ${s.open ? "open" : ""}>
-    <summary><input type="checkbox" data-snip-on="${id}" ${s.on ? "checked" : ""} ${s.ok ? "" : "disabled"} aria-label="이 코드 쓰기">
-      <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
+  return `<div class="snip-row"><input type="checkbox" data-snip-on="${id}" ${s.on ? "checked" : ""} ${s.ok ? "" : "disabled"} aria-label="이 코드 쓰기: ${esc(first)}">
+  <details class="snip ${s.ok ? "ok" : "no"}" data-snip="${id}" ${s.open ? "open" : ""}>
+    <summary><span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
     ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진"><p class="note">사진에서 읽은 코드예요. <b>i와 1, s와 5, O와 0</b>은 헷갈려 읽을 때가 있으니 사진과 한 번 비교해 주세요.</p>` : ""}
     ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
     ${s.echo ? '<p class="note">코랩은 마지막 줄의 값을 저절로 보여 주지만 파이썬은 원래 안 보여 줘요. 그래서 마지막 줄에 <b>print()</b>를 붙였어요.</p>' : ""}
     <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="찾은 코드">${esc(s.draft?.code ?? (s.ok ? s.code : s.raw))}</textarea>
     ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc(s.draft?.inputs ?? (s.inputs || []).join("\n"))}</textarea>` : ""}
     <button class="btn small" data-action="class-recheck" data-id="${id}">다시 확인</button>
-  </details>`;
+  </details></div>`;
 }
 const snipAt = (id) => { const [f, s] = id.split("-").map(Number); return klass.files[f].snippets[s]; };
 
