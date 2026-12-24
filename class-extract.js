@@ -564,7 +564,8 @@ function mergeOcrText(eng, kor, es, ks) {
   if (parts.length && parts.every(isKorean)) {
     const from = k.indexOf(parts[0]), rest = k.slice(from), opener = k.slice(0, from).trim().slice(-1);
     const quote = eng.search(/["']/);
-    const cut = /[[({]/.test(opener) && eng[quote - 1] !== opener ? eng.indexOf(opener) + 1 : quote;
+    const cut = /[[({]/.test(opener) && eng[quote - 1] !== opener ? eng.indexOf(opener) + 1
+      : quote < 0 && opener === "=" && / = /.test(eng) ? eng.indexOf(" = ") + 3 : quote;
     if (cut > 0 && /^[\s,:)\]}]*$/.test(rest.replace(QUOTED, ""))) return eng.slice(0, cut) + rest.replace(/"\s+,/g, '",').replace(/"\s+(?=[)\]}])/g, '"');
   }
   // 따옴표 개수가 다르면, 사진에서 같은 자리에 있는 글자끼리 맞춘다
@@ -592,7 +593,10 @@ function fixOcrCode(line, kor = "") {
   let first = true;
   line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
   line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
+  if (/^\s*\w+ = \[/.test(line)) line = line.replace(/([가-힣]) "(?=[,\]])/g, '$1"');
+  line = line.replace(/("[^"']*[가-힣!?.])'"/g, '$1"');
   if (/\{.*\}/.test(line)) line = line.replace(/("[^"{}]*")[;.] (?=[\d"[])/g, "$1: ");
+  line = line.replace(/^(\s*[A-Za-z_]\w*)\)$/, "$1()").replace(/\(""(?=[^",)\s])/, '("');
   const count = (c) => line.split(c).length - 1;
   if (count("(") > count(")")) line = line.replace(/(\w)\(\[(?=\w+\]?$)/, "$1[");
   if (count("[") > count("]")) line = line.replace(/11\)/, "1])").replace(/(\d)1(?=, \[)/, "$1]");
@@ -617,6 +621,7 @@ function fixOcrCode(line, kor = "") {
     s = s.replace(/\bdef[\s_]+init[\s_]*\(/, "def __init__(").replace(/\b([A-Za-z_]\w*) ([([])/g, (m, n, open) => (PY_WORDS.test(n) ? m : n + open));
     // 밑줄은 자주 사라진다. 이름 두 개가 나란히 오는 파이썬 코드는 없으므로 밑줄로 잇는다
     if (/[=(:),]/.test(s) || /^\s*global /.test(s)) s = s.replace(/((?:^|\b(?:global|if|elif|while|and|or|not|return)|[=(,])\s*)is ([a-z]\w*)/g, "$1is_$2").replace(/\bdef is (?=[a-z])/, "def is_");
+    s = s.replace(/\b([a-z]\w*) (pass|class|break|continue|global|import|del)(?=\()/g, "$1_$2"); // 괄호가 바로 붙는 예약어는 없다
     if (/[=(),:]/.test(s)) s = s.replace(/\b([a-z]\w*) (?=([a-z]\w*))/g, (m, a, b) => (PY_WORDS.test(a) || PY_WORDS.test(b) ? m : `${a}_`));
     return s;
   });
