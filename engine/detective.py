@@ -203,6 +203,70 @@ def run_code(src, inputs=None, files=None, watch=None, live=False):
     return result
 
 
+def _syntax_repair(src, line, msg):
+    """문법 에러가 난 줄을 한 군데만 고쳐 보고, 그 줄이 읽히면 무엇을 고치면 되는지 돌려준다.
+
+    답을 알려 주는 셈이라 사건에서는 쓰지 않는다 (explain_error의 spell).
+    """
+    lines = src.splitlines()
+    if not line or line > len(lines) or not re.match(r"invalid syntax|expected '(:|else|except)|':' expected", msg):
+        return None
+    text = lines[line - 1]
+    quoted = [m.span() for m in re.finditer(r"'[^']*'|\"[^\"]*\"|#.*", text)]
+
+    def works(new):
+        try:
+            compile("\n".join(lines[:line - 1] + [new] + lines[line:]) + "\n", CASE_FILENAME, "exec")
+        except SyntaxError as e:
+            return (e.lineno or 0) > line
+        except ValueError:
+            return False
+        return True
+
+    if msg == "expected ':'" and works(re.sub(r"\s*(#.*)?$", ":", text, count=1)):
+        return None                                     # 콜론만 빠졌다. 원래 풀이가 이미 그렇게 말한다.
+    words = [m for m in re.finditer(r"(?<![\w.])[^\W\d]\w*", text) if not any(a <= m.start() < b for a, b in quoted)]
+    known = {*dir(builtins), *keyword.kwlist, *re.findall(r"[^\W\d]\w*", "\n".join(lines[:line - 1] + lines[line:]))}
+    for a, b in zip(words, words[1:]):                  # 낱말 가운데의 빈칸: p rint, tot al
+        both = a[0] + b[0]
+        if not text[a.end():b.start()].strip() and both in known and a[0] not in keyword.kwlist and works(text[:a.end()] + text[b.start():]):
+            return "%s 가운데에 빈칸이 있어요. 붙여 쓰세요. (%s)" % (text[a.start():b.end()], both)
+    for m in words:                                     # 파이썬 낱말의 오타: retrn, Def, eles
+        word = m[0]
+        if word in keyword.kwlist or word in dir(builtins):
+            continue
+        same = [k for k in keyword.kwlist if k.lower() == word.lower()]
+        for k in same or difflib.get_close_matches(word.lower(), [k for k in keyword.kwlist if k.islower()], 3, 0.75 if len(word) > 4 else 0.6):
+            if works(text[:m.start()] + k + text[m.end():]):
+                return "%s: 혹시 %s의 오타인가요? 철자와 대문자·소문자를 비교해 보세요." % (word, k)
+    for m in words:                                     # 붙여 쓴 낱말: iftotal, inrange
+        if m[0] in keyword.kwlist or m[0] in dir(builtins):
+            continue
+        for k in ("if", "elif", "while", "for", "in", "return", "def", "class", "import", "from", "and", "or", "not"):
+            if m[0].startswith(k) and works(text[:m.start() + len(k)] + " " + text[m.start() + len(k):]):
+                return "%s 다음을 한 칸 띄어 쓰세요. (%s %s)" % (k, k, m[0][len(k):])
+            if k in ("in", "and", "or") and m[0].endswith(k) and works(text[:m.end() - len(k)] + " " + text[m.end() - len(k):]):
+                return "%s 앞을 한 칸 띄어 쓰세요. (%s %s)" % (k, m[0][:-len(k)], k)
+    for m in re.finditer(r"([,:;=.+*/-])\1", text):     # 두 번 적은 기호
+        if not any(a <= m.start() < b for a, b in quoted) and works(text[:m.start()] + text[m.start() + 1:]):
+            return "%s 기호가 두 번 적혀 있어요. 하나를 지우세요." % m[1]
+    m = re.match(r"\s*([^\w\s'\"#@(\[{])", text)
+    if m and works(text[:m.start(1)] + text[m.end(1):]):
+        return "점(.) 앞에 이름이 없어요. 이름을 적거나 점을 지우세요." if m[1] == "." else "줄 맨 앞에 %s 기호가 잘못 들어갔어요. 지우세요." % m[1]
+    code = re.sub(r"'[^']*'|\"[^\"]*\"|#.*", "", text)
+    if code.count("(") == code.count(")") + 1:
+        m = re.search(r":\s*(#.*)?$", text)
+        if m and works(text[:m.start()] + ")" + text[m.start():]):
+            return "여는 괄호 (는 %d개인데 닫는 괄호 )는 %d개예요. 콜론(:) 앞에 하나를 더 닫으세요." % (code.count("("), code.count(")"))
+    m = re.match(r"\s*([^\W\d][\w.]*)\s+(?=[\w'\"\[{(-])", text)
+    if m and m[1] not in keyword.kwlist and not difflib.get_close_matches(m[1], dir(builtins), 1, 0.75) and works(text[:m.end()] + "= " + text[m.end():]):
+        return "%s 다음에 = 이 빠진 것 같아요." % m[1]
+    for m in re.finditer(r"(['\"])\s+(?=['\"\d\[])", text):
+        if works(text[:m.end(1)] + ": " + text[m.end():]):
+            return "딕셔너리의 키와 값 사이에 콜론(:)이 빠졌어요."
+    return None
+
+
 def _syntax_error_info(e, src):
     line = e.lineno
     msg = e.msg
@@ -215,6 +279,9 @@ def _syntax_error_info(e, src):
     hint = _line_hint(src, line) if msg == "invalid syntax" else None
     if hint:
         info["hint"] = hint
+    repair = _syntax_repair(src, line, msg)
+    if repair:
+        info["repair"] = repair
     return info
 
 
@@ -1538,6 +1605,7 @@ ERROR_GUIDE = [
      "max()와 min()은 값이 하나라도 있어야 해요. 리스트가 비어 있지 않은지 먼저 확인하세요."),
     ("ValueError", "empty range", "범위의 앞뒤가 바뀌었어요",
      "randint(작은 수, 큰 수) 순서로 넣어야 해요."),
+    ("ValueError", "invalid mode", "파일을 여는 방법이 틀렸어요", "open()의 두 번째 자리에는 \"r\"(읽기), \"w\"(쓰기), \"a\"(이어 쓰기) 가운데 하나만 적어요."),
     ("ValueError", "", "값이 알맞지 않아요",
      "자료형은 맞는데 값이 함수가 받을 수 없는 값이에요."),
     ("IndexError", "pop from empty", "빈 리스트에서 꺼내려 했어요",
@@ -1562,6 +1630,7 @@ ERROR_GUIDE = [
      "읽으려면 open(이름, \"r\") 로 여세요."),
     ("UnsupportedOperation", "not writable", "읽기용으로 연 파일에 쓰려 했어요",
      "쓰려면 open(이름, \"w\") 로 여세요."),
+    ("LookupError", "unknown encoding", "글자를 저장하는 방식의 이름이 틀렸어요", "encoding에는 보통 \"utf-8\" 이라고 적어요. 철자를 확인하세요."),
     ("FileNotFoundError", "", "파일을 찾을 수 없어요",
      "파일 이름과 위치를 확인하세요. 읽기 모드('r')는 이미 있는 파일만 열 수 있어요."),
     ("ModuleNotFoundError", "", "모듈을 찾을 수 없어요",
@@ -1581,6 +1650,7 @@ ERROR_GUIDE = [
 
 # "invalid syntax"만으로는 무엇이 틀렸는지 알 수 없다. 다른 언어의 버릇처럼 자주 나오는 모양은 그 줄을 보고 콕 집어 준다.
 _WORDS = "False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield"
+_NO_PAIR = "이 줄과 짝이 되는 if(또는 try)가 바로 위에 있고, 같은 칸에서 시작하는지 보세요."
 _LINE_HINTS = [(re.compile(p), text) for p, text in [
     (r"\+\+|--\s*$", "파이썬에는 ++ 와 -- 가 없어요. n += 1 이나 n -= 1 처럼 써요."),
     (r"===", "파이썬에서 '같다'는 == 두 개만 써요."),
@@ -1591,7 +1661,7 @@ _LINE_HINTS = [(re.compile(p), text) for p, text in [
     (r"(^|[\s(])!\s*[\w(]", "파이썬에서는 ! 대신 not 이라고 써요."),
     (r"^\s*else\s+if\b", "else if 는 파이썬에서 elif 로 붙여 써요."),
     (r"^\s*else\s+[^:\s]", "else에는 조건을 쓸 수 없어요. 조건이 있으면 elif를 써요."),
-    (r"^\s*(else|elif|except|finally)\b", "이 줄과 짝이 되는 if(또는 try)가 바로 위에 있고, 같은 칸에서 시작하는지 보세요."),
+    (r"^\s*(else|elif|except|finally)\b", _NO_PAIR),
     (r"^\s*for\b(?!.*\bin\b)", "for는 'for 이름 in 값:' 모양이에요. in이 있는지 보세요."),
     (r"^\s*for\s+in\b", "for와 in 사이에 값을 받을 이름이 있어야 해요. (예: for i in range(3):)"),
     (r"^\s*(if|while|for)\b[^:]*$", "이 줄에 콜론(:)이 있는지 보세요."),
@@ -1608,7 +1678,14 @@ def _line_hint(src, line):
     if not line or line > len(lines):
         return None
     text = re.sub(r"\"[^\"]*\"|'[^']*'", '""', lines[line - 1]).split("#")[0].rstrip()
-    return next((hint for pattern, hint in _LINE_HINTS if pattern.search(text)), None)
+    hint = next((hint for pattern, hint in _LINE_HINTS if pattern.search(text)), None)
+    if hint == _NO_PAIR:                                # 짝은 있는데 그 줄 안이 틀린 것일 수도 있다
+        head = "try" if text.split()[0].startswith(("except", "finally")) else "if 1"
+        try:
+            compile("%s:\n    pass\n%s\n    pass\n" % (head, text.strip()), CASE_FILENAME, "exec")
+        except SyntaxError:
+            return None
+    return hint
 
 
 # 다른 자료형의 메서드를 쓴 경우: (자료형, 쓴 이름) → 바른 방법
@@ -1638,6 +1715,8 @@ def explain_error(err, spell=False):
     """에러를 쉬운 한국어로 푼다. spell이면 오타도 짚어 준다 (사건에서는 답이 되므로 하지 않는다)."""
     if not err:
         return None
+    if spell and err.get("repair"):
+        return {"title": "문법이 틀렸어요", "body": err["repair"]}
     if err.get("hint"):
         return {"title": "문법이 틀렸어요", "body": err["hint"]}
     m = re.match(r"No module named '(\w+)", err["message"])
@@ -1693,7 +1772,7 @@ def build_cases(src, inputs=None, files=None):
     except SyntaxError as e:
         err = _syntax_error_info(e, src)
         return {"ok": False, "reason": "syntax", "error": err,
-                "explain": explain_error(err), "cases": []}
+                "explain": explain_error(err, spell=True), "cases": []}
     base = run_code(src, inputs, files)
     if not base["ok"]:
         return {"ok": False, "reason": "runtime", "error": base["error"],
@@ -1723,7 +1802,7 @@ def build_cases(src, inputs=None, files=None):
             "level": level, "code": c["code"], "culprits": c["culprits"],
             "original": c["original"].rstrip("\n"),
             "expected": base["output"], "actual": r["output"],
-            "error": r["error"] and {k: v for k, v in r["error"].items() if k != "near"}, "explain": explain_error(r["error"]),
+            "error": r["error"] and {k: v for k, v in r["error"].items() if k not in ("near", "repair")}, "explain": explain_error(r["error"]),
         })
     return {"ok": True, "expected": base["output"], "source": src_n, "cases": cases}
 

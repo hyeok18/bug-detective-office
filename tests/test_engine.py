@@ -271,6 +271,22 @@ class Files(unittest.TestCase):
             self.assertNotIn("혹시", body(src), src)
         self.assertNotIn("혹시", d.check_fix("prnt(3)", "3")["explain"]["body"], "사건에서는 답이 되므로 알려 주지 않는다")
 
+    def test_syntax_repair(self):
+        def body(src):
+            return json.loads(d.api(json.dumps({"action": "run", "code": src})))["explain"]["body"]
+        for src, want in [
+                ("def f():\n    retrn 1", "혹시 return의"), ("if 1:\n    pass\neles:\n    pass", "혹시 else의"), ("Def f():\n    pass", "혹시 def의"),
+                ("improt math", "혹시 import의"), ("try:\n    x = 1\nexept ValueError:\n    pass", "혹시 except의"), ("if 1 adn 2:\n    pass", "혹시 and의"),
+                ("total = 1\niftotal > 0:\n    pass", "if 다음을 한 칸"), ("for iin range(3):\n    pass", "in 앞을 한 칸"), ("for i inrange(3):\n    pass", "in 다음을 한 칸"),
+                ("p rint(3)", "(print)"), ("answer  3", "answer 다음에 ="), ("guess  int('3')", "guess 다음에 ="), ("x = [1,, 2]", "두 번 적혀"),
+                (";x = 3", "줄 맨 앞에 ;"), ("a = [1]\nfor i in range(len(a):\n    pass", "2개인데"), ("if 1:\n    pass\nelif 2 >== 1:\n    pass", "두 번 적혀")]:
+            self.assertIn(want, body(src), src)
+        for src in ("for i in range(3)\n    pass", "print('가' 3)", "x = 3 $ 4", "a b c d"):
+            self.assertNotIn("혹시", body(src), src)
+        self.assertNotIn("짝이 되는", body("if 1:\n    pass\nelif 2 3 4:\n    pass"))
+        self.assertIn("짝이 되는", body("x = 1\nelse:\n    pass"))
+        self.assertNotIn("혹시", d.check_fix("def f():\n    retrn 1", "")["explain"]["body"], "사건에서는 답이 되므로 알려 주지 않는다")
+
     def test_notebook_last_value(self):
         def code(src):
             r = d.try_snippet(src, [], echo=True)

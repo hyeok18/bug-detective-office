@@ -79,6 +79,8 @@ EXAMPLES = {
     "쓰기용으로 연 파일을 읽으려 했어요": ("f = open(\"memo.txt\", \"w\")\nprint(f.read())\n", "f = open(\"memo.txt\", \"w\")\nf.write(\"안녕\")\nf.close()\nf = open(\"memo.txt\", \"r\")\nprint(f.read())\n"),
     "읽기용으로 연 파일에 쓰려 했어요": ("open(\"memo.txt\", \"w\").close()\nf = open(\"memo.txt\", \"r\")\nf.write(\"안녕\")\n", "f = open(\"memo.txt\", \"w\")\nf.write(\"안녕\")\n"),
     "파일을 찾을 수 없어요": ("f = open(\"없는파일.txt\", \"r\")\n", "f = open(\"새파일.txt\", \"w\")\n"),
+    "파일을 여는 방법이 틀렸어요": ("f = open(\"memo.txt\", \"write\")\n", "f = open(\"memo.txt\", \"w\")\n"),
+    "글자를 저장하는 방식의 이름이 틀렸어요": ("f = open(\"memo.txt\", \"w\", encoding=\"utf-88\")\n", "f = open(\"memo.txt\", \"w\", encoding=\"utf-8\")\n"),
     "모듈을 찾을 수 없어요": ("import maht\n", "import math\n"),
     "함수가 자기 자신을 끝없이 불렀어요": ("def down(n):\n    return down(n - 1)\ndown(3)\n", "def down(n):\n    if n == 0:\n        return 0\n    return down(n - 1)\ndown(3)\n"),
     "실행이 끝나지 않아요": ("n = 3\nwhile n > 0:\n    print(n)\n", "n = 3\nwhile n > 0:\n    print(n)\n    n = n - 1\n"),
