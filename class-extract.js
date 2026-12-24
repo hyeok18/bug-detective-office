@@ -176,12 +176,12 @@ function findSnippets(pages) {
 // ------------------------------------------------------------------
 // 3. PDF
 // ------------------------------------------------------------------
-let pdfjsReady = null;
+let pdfjsReady = null, pdfjsAgain = ""; // 받다가 실패한 모듈은 브라우저가 기억하므로, 다시 받을 때는 주소를 바꾼다
 function loadPdfjs() {
-  return (pdfjsReady ||= import("./vendor/pdfjs/pdf.min.mjs").then((m) => {
-    m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+  return (pdfjsReady ||= import("./vendor/pdfjs/pdf.min.mjs" + pdfjsAgain).then((m) => {
+    m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs" + pdfjsAgain, document.baseURI).href;
     return m;
-  }).catch((e) => { pdfjsReady = null; throw e; }));
+  }));
 }
 const vendorURL = (p) => new URL("vendor/" + p, document.baseURI).href;
 
@@ -386,13 +386,16 @@ function guessWeek(name, pages, loose) {
 // 7. 입구
 // ------------------------------------------------------------------
 class ReadError extends Error {}
+// 파일이 아니라 읽는 도구(pdf.js 같은 것)를 못 받아서 생긴 에러인지
+const TOOL_MISSING = "인터넷이 불안정해서 자료 읽는 도구를 받지 못했어요. 파일은 괜찮아요. 연결을 확인하고 다시 넣어 주세요.";
+const toolMissing = (e) => e.tool || /^load |dynamically imported|importing a module|fake worker|failed to fetch|load failed|networkerror/i.test(String(e?.message ?? e));
 const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "heic", "heif"];
 const PICTURE_LIMIT = 30; // 그림 하나에 1~5초가 걸려서, 한 파일에서 이만큼만 읽는다
 
 // 그림들을 차례로 읽어 글자는 그 쪽에 더하고, 찾은 코드는 비교할 수 있게 원본 그림과 함께 돌려준다.
 async function readPictures(jobs, snippets, onStep) {
   const seen = new Set(snippets.map((s) => s.code.replace(/\s+/g, "")));
-  let n = 0;
+  let n = 0, missing = false;
   for (const { page, image } of jobs.slice(0, PICTURE_LIMIT)) {
     n++;
     onStep?.(`사진 속 글자 읽는 중 ${n} / ${Math.min(jobs.length, PICTURE_LIMIT)}${ocrReady ? "" : " (처음 한 번은 읽는 도구를 받느라 조금 걸려요)"}`);
@@ -405,10 +408,13 @@ async function readPictures(jobs, snippets, onStep) {
       const blob = src instanceof Blob ? src : await new Promise((ok) => src.toBlob(ok, "image/jpeg", 0.8));
       const url = URL.createObjectURL(blob);
       for (const s of found) { seen.add(s.code.replace(/\s+/g, "")); snippets.push({ ...s, photo: url, open: true }); }
-    } catch (e) { console.warn("그림 읽기 실패", e); }
+    } catch (e) {
+      console.warn("그림 읽기 실패", e);
+      if (e.tool) { missing = true; break; }
+    }
   }
   snippets.sort((a, b) => a.page - b.page);
-  return { snippets, skipped: Math.max(0, jobs.length - PICTURE_LIMIT) };
+  return { snippets, missing, skipped: Math.max(0, jobs.length - PICTURE_LIMIT) };
 }
 async function readMaterial(file, onStep) {
   const ext = (file.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || "";
@@ -431,6 +437,7 @@ async function readMaterial(file, onStep) {
       catch { throw new ReadError("이 사진 형식은 여기서 열 수 없어요. 화면을 <b>캡처</b>하거나 JPG로 바꿔서 넣어 주세요."); }
       const page = { n: 1, title: "", lines: [] };
       const r = await readPictures([{ page, image: async () => file }], [], onStep);
+      if (r.missing) throw new ReadError(TOOL_MISSING);
       page.title = page.lines.find((l) => lineKind(l.text) === "text")?.text || "";
       return { ...base, kind: "photo", pages: [page], ...r };
     }
@@ -438,6 +445,7 @@ async function readMaterial(file, onStep) {
     if (ext === "py") return { ...base, pages: [], snippets: [{ page: 1, code: (await file.text()).replace(/\r\n?/g, "\n").trimEnd() + "\n" }] };
   } catch (e) {
     if (e instanceof ReadError) throw e;
+    if (toolMissing(e)) { pdfjsReady = null; pdfjsAgain = "?again=" + Date.now(); throw new ReadError(TOOL_MISSING); }
     if (e.name === "PasswordException") throw new ReadError("비밀번호가 걸린 PDF예요. 비밀번호를 풀어서 다시 저장한 뒤 넣어 주세요.");
     console.warn(e);
     throw new ReadError("파일을 읽지 못했어요. 파일이 깨졌거나 형식이 다를 수 있어요.");
@@ -455,16 +463,23 @@ let ocrReady = null;
 function loadOcr() {
   return (ocrReady ||= (async () => {
     if (!window.Tesseract) await loadScript("vendor/tesseract/tesseract.min.js");
+    const made = [];
     const make = async (lang) => {
-      const w = await Tesseract.createWorker(lang, 1, {
+      // 모델을 못 받으면 createWorker는 끝나지도 실패하지도 않는다. errorHandler로만 알 수 있다.
+      let fail;
+      const failed = new Promise((_, no) => { fail = no; });
+      failed.catch(() => {});
+      const w = await Promise.race([failed, Tesseract.createWorker(lang, 1, {
         workerPath: vendorURL("tesseract/worker.min.js"), workerBlobURL: false, corePath: vendorURL("tesseract/core"), langPath: vendorURL("tesseract/lang"),
-      });
+        errorHandler: (e) => { console.warn("글자 읽는 도구", e); fail(e); },
+      })]);
+      made.push(w);
       await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
       return w;
     };
-    const [eng, kor] = await Promise.all([make("eng"), make("kor")]);
+    const [eng, kor] = await Promise.all([make("eng"), make("kor")]).catch((e) => { made.forEach((w) => w.terminate()); throw e; });
     return { eng, kor };
-  })().catch((e) => { ocrReady = null; throw e; }));
+  })().catch((e) => { ocrReady = null; throw Object.assign(new Error("ocr"), { tool: true, cause: e }); }));
 }
 
 // 글자가 잘 읽히게 다듬는다: 알맞은 크기, 흰 바탕에 검은 글자, 그림자 지우기.

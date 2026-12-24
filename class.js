@@ -88,6 +88,7 @@ function renderReview() {
       </div>
       ${m.guessed ? "" : '<p class="warn">몇 주차 자료인지 파일에서 못 찾았어요. 숫자가 맞는지 봐 주세요.</p>'}
       <p class="note">찾은 개념: ${found.length ? found.map((n) => `<b>${esc(n)}</b>`).join(", ") : "아직 못 찾았어요"} · 돌아가는 코드 <b>${good}개</b>${m.snippets.length > good ? ` · 손볼 코드 ${m.snippets.length - good}개` : ""}</p>
+      ${m.missing ? '<p class="warn">사진 속 글자는 못 읽었어요. 인터넷이 불안정해서 글자 읽는 도구를 받지 못했어요. 빼고 다시 넣으면 한 번 더 읽어 볼게요.</p>' : ""}
       ${m.skipped ? `<p class="warn">그림이 많아서 앞의 ${PICTURE_LIMIT}개만 읽었어요. 나머지는 필요한 부분만 캡처해서 넣어 주세요.</p>` : ""}
       ${m.snippets.map((s, si) => reviewSnippet(m, s, fi, si)).join("") || '<p class="muted">코드를 못 찾았어요. 그래도 개념 공부와 같은 개념의 기본 사건은 만들어 드려요.</p>'}
     </div>`;

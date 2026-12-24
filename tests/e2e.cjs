@@ -452,6 +452,26 @@ test("휴대폰: 옆으로 밀리지 않고, 메뉴와 기호 줄이 된다", as
   }
 }, { phone: true });
 
+test("읽는 도구를 못 받으면 파일 탓을 하지 않고, 다시 넣으면 읽는다", async (page, ctx) => {
+  await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
+  await page.evaluate(() => { location.hash = "class"; });
+  const paper = await ctx.newPage();
+  await paper.setContent('<pre style="font:22px monospace;padding:30px;display:inline-block;background:#fff">for i in range(3):\n    print(i)</pre>');
+  const photo = { name: "a.png", mimeType: "image/png", buffer: await paper.locator("pre").screenshot() };
+  const pdf = { name: "3주차.pdf", mimeType: "application/pdf", buffer: await paper.pdf() };
+  const put = async (file) => { await page.setInputFiles("#class-file", file); await page.waitForTimeout(100); await page.waitForFunction(() => !klass.busy, null, { timeout: 60000 }); };
+  for (const [part, file, n] of [["**/tesseract/lang/**", photo, 1], ["**/pdf.worker.min.mjs*", pdf, 2], ["**/pdf.min.mjs*", { ...pdf, name: "4주차.pdf" }, 3]]) {
+    await page.evaluate(() => { pdfjsReady = null; pdfjsAgain = "?new"; });
+    await ctx.route(part, (r) => r.abort());
+    await put(file);
+    assert.match(await page.textContent("#class-msg"), /파일은 괜찮아요/);
+    await ctx.unroute(part);
+    await put(file);
+    assert.equal(await page.textContent("#class-msg"), "");
+    assert.equal(await page.evaluate(() => klass.files.length), n);
+  }
+});
+
 test("받은 링크의 코드는 사이트 파일이나 인터넷에 손대지 못한다", async (page) => {
   const run = (code) => page.evaluate(async (c) => (await engine.call({ action: "run", code: c, inputs: [] })).output, code);
   await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
