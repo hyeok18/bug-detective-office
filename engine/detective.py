@@ -2076,6 +2076,13 @@ def _narrate(node, frame):
         return "`" + src(node.subject) + "` 값과 맞는 case를 위에서부터 찾아요."
     if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
         return "설명만 적어 둔 글이라 아무 일도 하지 않아요." if isinstance(node.value.value, str) else "값만 적혀 있어서 아무 일도 하지 않아요."
+    if isinstance(node, ast.Expr):
+        got = _peek(node.value, frame)
+        name = "`" + src(node.value) + "`"
+        if got and callable(got[1]):
+            return name + " 이름만 적혀 있어서 함수가 실행되지 않아요."
+        if got:
+            return name + " 값을 알아보기만 하고 아무 데도 쓰지 않아요."
     return "이 줄을 실행해요."
 
 
