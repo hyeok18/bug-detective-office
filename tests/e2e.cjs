@@ -181,6 +181,24 @@ test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
   await page.waitForFunction(() => !state.cur.solved && state.cur.opts.week === 3);
 });
 
+test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그대로 찾는다", async (page, ctx) => {
+  const programs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/programs.json"), "utf8"));
+  const h = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const looks = [
+    (p) => `<h1>${h(p.concept)}</h1><div style="display:flex;gap:60px"><pre>${h(p.code)}</pre><div><p>• 조건이 참일 때 실행</p><p>• 반복 횟수를 확인</p></div></div>`,
+    (p) => `<h1>${h(p.concept)}</h1><p>코드 설명</p><div style="font:18px sans-serif;white-space:pre-wrap">${h(p.code)}</div>`,
+  ];
+  const paper = await ctx.newPage();
+  for (const look of looks) {
+    await paper.setContent('<style>@page{size:1000px 750px;margin:30px}section{break-after:page}pre{font:18px monospace}</style>' + programs.map((p) => `<section>${look(p)}</section>`).join(""));
+    const data = (await paper.pdf({ preferCSSPageSize: true })).toString("base64");
+    const found = await page.evaluate(async (b) => findSnippets((await readPdf(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "x.pdf"))).pages).map((s) => s.code), data);
+    const tidyCode = (c) => c.split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+    const all = new Set(found.map(tidyCode));
+    assert.deepEqual(programs.filter((p) => !all.has(tidyCode(p.code))).map((p) => p.id), []);
+  }
+});
+
 test("백업을 저장하고 새 브라우저에서 불러오기", async (page) => {
   await start(page, "cafe", "convert"); await solveCurrent(page);
   await page.evaluate(() => (location.hash = "journal"));

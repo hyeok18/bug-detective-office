@@ -139,7 +139,8 @@ function pdfLines(items) {
     const size = Math.hypot(it.transform[2], it.transform[3]) || it.height || 10;
     const unit = it.str.length > 1 ? it.width / [...it.str].reduce((a, c) => a + (HANGUL.test(c) ? 1.7 : 1), 0) : size * 0.5;
     const lead = it.str.length - it.str.trimStart().length;
-    return { x: it.transform[4] + lead * unit, y: it.transform[5], end: it.transform[4] + it.width, size, unit, text: it.str.trimStart(), space: !it.str.trim() };
+    const space = !it.str.trim(); // 빈칸은 시작한 자리 그대로 둬야 다음 글자보다 앞에 온다
+    return { x: it.transform[4] + (space ? 0 : lead * unit), y: it.transform[5], end: it.transform[4] + it.width, size, unit, text: it.str.trimStart(), space };
   }).sort((a, b) => b.y - a.y || a.x - b.x);
   const rows = [];
   for (const g of glyphs.filter((g) => !g.space)) {
@@ -163,11 +164,13 @@ function pdfLines(items) {
       spaced = false;
     }
   }
+  // 코드는 한 줄에 한 단계만 더 들어간다. 훨씬 오른쪽에서 시작하면 옆에 놓인 다른 글상자다.
+  const nextTo = (b, s) => { const last = b.lines[b.lines.length - 1]; return s.x <= last.x + s.unit * 10 || bracketDepth(last.text) > 0; };
   const blocks = [];
   for (const s of segs) {
     // 바로 위에 있고, 글자 크기가 비슷하고, 가로로 겹치는 글상자 중 가장 가까운 것
-    const b = blocks.filter((b) => b.y > s.y && b.y - s.y < s.size * 3.4 && Math.max(b.size, s.size) < Math.min(b.size, s.size) * 1.35 &&
-      s.x < b.end + s.size * 5 && s.end > b.x && s.x > b.x - s.size * 12).sort((a, c) => a.y - c.y)[0];
+    const b = blocks.filter((b) => b.y > s.y && b.y - s.y < s.size * (s.x > b.x + s.unit * 2 ? 5 : 3.4) && Math.max(b.size, s.size) < Math.min(b.size, s.size) * 1.35 &&
+      s.x < b.end + s.size * 5 && nextTo(b, s) && s.end > b.x && s.x > b.x - s.size * 12).sort((a, c) => a.y - c.y)[0];
     if (b) { b.lines.push(s); b.y = s.y; b.x = Math.min(b.x, s.x); b.end = Math.max(b.end, s.end); b.size = s.size; }
     else blocks.push({ x: s.x, y: s.y, end: s.end, size: s.size, lines: [s] });
   }
