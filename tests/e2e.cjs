@@ -116,8 +116,16 @@ test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
   await page.keyboard.press("ArrowRight");
   assert.match(await page.textContent("#cam-count"), /장면 2 /);
   assert.match(await page.textContent("#cam-vars .changed"), /scores/);
+  await page.click("#cam-key"); // 결과가 처음 달라지는 장면으로
+  assert.match(await page.textContent("#cam-say"), /화면에 이렇게 나와요/);
+  assert.match(await page.textContent("#cam-code .cam-now"), /print/);
   await page.keyboard.press("Escape");
   assert.ok(await page.locator("#cctv").isHidden());
+  await page.evaluate(() => openCctv({ code: 'n = "2"\nprint("a")\nprint(n + 1)\n' }));
+  await page.waitForSelector("#cam-key:not(.hidden)");
+  await page.click("#cam-key");
+  assert.match(await page.textContent("#cam-say"), /에러가 나요.*n에 '2'/);
+  await page.keyboard.press("Escape");
   await page.evaluate(() => openCctv({ code: 'print("a' }));
   await page.waitForFunction(() => /끝까지 먼저 읽어요/.test(document.querySelector("#cam-say").textContent));
 });

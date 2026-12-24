@@ -1140,8 +1140,8 @@ document.addEventListener("click", (e) => {
   }
   else if (a === "daily-case") dailyCase();
   else if (a === "line-quiz") lineQuiz();
-  else if (a === "cctv-case") openCctv({ code: state.cur.c.code, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: state.cur.prog.title });
-  else if (a === "cctv-edit") openCctv({ code: $("#editor").value, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: "내가 고친 코드" });
+  else if (a === "cctv-case") openCctv({ code: state.cur.c.code, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: state.cur.prog.title, expected: state.cur.c.expected });
+  else if (a === "cctv-edit") openCctv({ code: $("#editor").value, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: "내가 고친 코드", expected: state.cur.c.expected });
   else if (a === "cctv-made") openCctv({ code: state.makerLast.code, inputs: state.makerLast.inputs, title: state.makerLast.title });
   else if (a === "same-code") startCase(state.cur.prog, { ...state.cur.opts, kind: undefined, daily: undefined, tutorial: undefined });
   else if (a === "make-cases") makeCases();
