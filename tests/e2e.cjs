@@ -335,6 +335,22 @@ test("수업 자료: 워드 문서(.docx)를 제목마다 나눠 읽는다", asy
   assert.deepEqual(await page.evaluate(() => store.data.weeks[0].snippets.map((s) => s.title)), ["4주차 합계", "개수 세기", "개수 세기 #2"]);
 });
 
+test("수업 자료: 한글 문서(.hwpx)를 읽는다", async (page) => {
+  await page.waitForFunction(() => state.programs?.length);
+  const got = await page.evaluate(async () => {
+    await loadScript("vendor/jszip/jszip.min.js");
+    const ns = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"';
+    const p = (t, style = 0, para = 0, more = "") => `<hp:p styleIDRef="${style}" paraPrIDRef="${para}"><hp:run><hp:t>${esc(t).replace(/\t/g, "<hp:tab/>").replace(/\n/g, "<hp:lineBreak/>")}</hp:t>${more}</hp:run></hp:p>`;
+    const zip = new JSZip();
+    zip.file("Contents/header.xml", `<hh:head ${ns}><hh:paraPr id="0"/><hh:paraPr id="7"><hh:margin><hc:intent value="0"/><hc:left value="4000"/></hh:margin></hh:paraPr><hh:style id="0" name="바탕글"/><hh:style id="2" name="개요 1"/></hh:head>`);
+    zip.file("Contents/section0.xml", `<hp:sec ${ns}>${p("6주차 실습")}${p("합계 구하기", 2)}${p("total = 0")}${p("for n in [3, 5]:")}${p("total += n", 0, 7)}${p("\tprint(n)")}${p("print(“합계”, total)")}</hp:sec>`);
+    zip.file("Contents/section1.xml", `<hp:sec ${ns}>${p("표", 2)}${p("", 0, 0, `<hp:tbl><hp:tr><hp:tc><hp:subList>${p("x = 2\nprint(x)")}</hp:subList></hp:tc><hp:tc><hp:subList>${p("변수예요")}</hp:subList></hp:tc></hp:tr></hp:tbl>`)}</hp:sec>`);
+    const m = await readMaterial(new File([await zip.generateAsync({ type: "blob" })], "실습.hwpx"));
+    return [guessWeek(m.name, m.pages, true), m.pages.map((x) => x.title), m.snippets.map((s) => s.code)];
+  });
+  assert.deepEqual(got, [6, ["6주차 실습", "합계 구하기", "표"], ['total = 0\nfor n in [3, 5]:\n    total += n\n    print(n)\nprint("합계", total)\n', "x = 2\nprint(x)\n"]]);
+});
+
 test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
   await page.waitForFunction(() => state.programs?.length);
   const touched = await page.evaluate(async () => {
@@ -519,6 +535,7 @@ test("끝나지 않는 코드를 넣어도 화면이 살아 있다", async (page
 test("휴대폰: 옆으로 밀리지 않고, 메뉴와 기호 줄이 된다", async (page) => {
   await page.tap("#menu-btn"); await page.tap('.menu [data-nav="cases"]');
   assert.ok(await page.locator(".menu").isHidden());
+  assert.equal(await page.getAttribute("#class-file", "accept"), null, "파일 고르기 창이 .ipynb를 막지 않게");
   await start(page, "account", "self"); await page.tap("#btn-run");
   await page.evaluate(() => goArrest("시험"));
   await page.waitForTimeout(200); // 편집기로 화면이 옮겨 가길 기다린다

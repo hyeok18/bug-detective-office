@@ -87,7 +87,7 @@ const isSample = (w) => w.files.length === 1 && w.files[0] === SAMPLE_FILE;
 // ------------------------------------------------------------------
 // 2. 찾은 코드 확인
 // ------------------------------------------------------------------
-const pageName = (m, n) => (m.kind === "py" || m.kind === "docx" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.kind === "photo" ? "" : `${n}쪽`);
+const pageName = (m, n) => (["py", "docx", "hwpx"].includes(m.kind) ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.kind === "photo" ? "" : `${n}쪽`);
 
 function renderReview() {
   const box = $("#class-review");
@@ -358,6 +358,8 @@ document.addEventListener("click", (e) => {
     store.data.weeks = weeks().filter((x) => x !== w); store.save(); location.hash = "class";
   }
 });
+// 휴대폰의 파일 고르기 창은 .ipynb, .hwpx처럼 모르는 확장자를 못 고르게 막기도 한다. 못 읽는 파일은 넣은 뒤에 알려 준다.
+if (COARSE) $("#class-file").removeAttribute("accept");
 // 다음 자료를 읽는 동안 목록이 다시 그려져도, 고치던 글과 펼쳐 둔 코드는 그대로 둔다
 $("#class-review-list").addEventListener("input", (e) => {
   const { snipCode, snipInputs } = e.target.dataset;
