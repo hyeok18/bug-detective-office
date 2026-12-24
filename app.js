@@ -401,7 +401,6 @@ function openCase(prog, c, opts = {}) {
   $("#editor-wrap").classList.add("hidden");
   $("#code-view").classList.remove("hidden");
   $("#btn-run").classList.remove("hidden");
-  $("#btn-run").textContent = "▶ 실행해 보기";
   $("#code-title").innerHTML = "사건 코드 <i>고장 난 코드</i>";
   renderCode(c.code);
   setStep(1);
@@ -559,17 +558,16 @@ async function runCase(quiet = false) {
       : '<button class="btn small" data-action="cctv-case">CCTV로 한 줄씩 돌려 보기</button>');
   cur.errLine = c.error ? c.error.line : null;
   cur.ran = true;
-  $("#btn-run").textContent = "▶ 다시 실행";
   if (cur.step < 3) setStep(3);
   renderCode(c.code, currentMarks());
   emit("ran");
   if (cur.step === 3) {
     $("#code-view").classList.add("pickable");
     const lead = c.error
-      ? "에러가 났어요! 빨갛게 표시된 줄은 파이썬이 문제를 <b>발견한</b> 곳이에요. 진짜 틀린 줄(범인)은 그 줄일 수도, 그보다 위에 있는 줄일 수도 있어요."
+      ? "에러가 났어요! 빨간 줄은 파이썬이 문제를 <b>발견한</b> 곳이에요. 진짜 범인은 그 줄이거나 그 위에 있어요."
       : "에러는 없는데 결과가 달라요. 나와야 할 결과와 실제 결과를 비교해 보세요.";
     if (COARSE && !quiet && !cur.practice) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "nearest" });
-    say(lead + "<br>틀렸다고 생각하는 줄을 <b>코드에서 눌러</b> 주세요.");
+    say(lead + "<br>틀린 것 같은 줄을 <b>코드에서 눌러</b> 주세요.");
   }
 }
 
@@ -755,7 +753,8 @@ function solve(code) {
   const p = $("#solved-panel");
   p.classList.remove("hidden");
   p.innerHTML = `
-    <h3 aria-level="2">사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
+    <h3 aria-level="2">사건 해결!</h3>
+    <p class="by">${cur.helped ? "브라운과 함께 해결" : "탐정 도일남 단독 해결"}</p>
     <p>사건 이름은 <b>${esc(cur.c.name)}</b>이었어요.${s.attempts === 1 ? " 처음 잡은 버그라 현상수배 명단에 체포 도장을 찍었어요." : ""}</p>
     ${rank.name !== before.name ? `<p class="rankup">승진! 이제 <b>${rank.name}</b>이에요.</p>` : ""}
     <div class="label">틀린 줄 (범인)</div>${fixLines("before", bugLines)}

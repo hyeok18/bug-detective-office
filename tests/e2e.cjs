@@ -17,7 +17,7 @@ const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });
 
 // ── 도우미 ──
 const solveCurrent = async (page) => { // 지금 사건을 사람이 누르는 순서대로 끝까지 푼다
-  await page.click("#btn-run");
+  if (await page.isVisible("#btn-run")) await page.click("#btn-run");
   const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], many: state.cur.c.culprits.length, code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
   await page.click(`#code-view [data-line="${c.line}"]`);
   await page.waitForSelector("#motive-panel:not(.hidden)");
@@ -169,7 +169,7 @@ test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));
   await page.keyboard.press("Control+Enter");
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
-  assert.match(await page.textContent("#solved-panel h3"), /브라운과 함께/);
+  assert.match(await page.textContent("#solved-panel .by"), /브라운과 함께/);
 });
 
 test("덜 고친 코드에는 어디까지 맞았는지 말해 준다", async (page) => {

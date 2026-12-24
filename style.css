@@ -136,7 +136,7 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 .index a:hover, .index a:focus-visible { background: var(--green); color: #000; outline: none; }
 .index a:hover span, .index a:focus-visible span { color: #000; }
 .index .cmd { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 26px; font: 24px/1.4 var(--dot); color: var(--green); }
-.index .cmd input { flex: 1; min-width: 8em; background: none; border: none; outline: none; font: inherit; color: var(--strong); padding: 6px 0; caret-color: var(--green); caret-shape: block; }
+.index .cmd input { flex: 1; min-width: 8em; background: none; border: none; outline: none; font: inherit; color: var(--strong); padding: 6px 0; caret-color: var(--green); }
 .index .cmd input::placeholder { color: var(--dim); }
 .index .cmd-msg { flex-basis: 100%; font: 16px/1.6 var(--sans); color: var(--duck); margin: 0; min-height: 1.6em; }
 
@@ -177,7 +177,7 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 .tag + .tag:not(:empty)::before { content: ", "; }
 .steps { display: flex; gap: 2px; list-style: none; padding: 0; margin: 0; }
 .steps li { font: 18px/1.3 var(--dot); color: var(--dim); padding: 7px 12px 8px; }
-.steps li small { display: block; font: 13px/1.4 var(--sans); }
+.steps li small { display: block; font: 14px/1.4 var(--sans); }
 .steps li.done { color: var(--green); }
 .steps li.done small { color: var(--muted); }
 .steps li.now { background: var(--green); color: #000; }
@@ -185,6 +185,8 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 .case-grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 64px; align-items: start; }
 .case-left, .case-right { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
 .panel { min-width: 0; }
+/* 지금 고를 것은 코드 바로 아래에, 실행 결과는 그다음에 */
+.code-panel { order: 1; } #motive-panel, #solved-panel { order: 2; } #scene-panel { order: 3; }
 .panel p { margin: 0 0 10px; }
 .panel-bar { margin-bottom: 8px; }
 .panel-bar h4 { margin: 0; }
@@ -219,6 +221,9 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 /* 아직 실행해 보지 않았으면 실행 버튼이 가장 먼저 할 일이다 */
 #view-case[data-step="1"] #btn-run, #view-case[data-step="2"] #btn-run { background: var(--green); color: var(--green-ink); text-decoration: none; padding: 11px 20px; font-size: 18px; }
 #view-case[data-step="1"] #scene-panel { display: none; }
+#view-case[data-step="5"] #motive-panel { display: none; }
+/* 다시 실행해도 결과는 같으니, 한 번 본 뒤에는 치운다 */
+#view-case[data-step="3"] #btn-run, #view-case[data-step="4"] #btn-run { display: none; }
 /* 다 풀었으면 해결 이야기만 남긴다 */
 #view-case[data-step="6"] #scene-panel, #view-case[data-step="6"] .code-panel .editor-actions, #view-case[data-step="6"] .symbols { display: none; }
 @media (min-width: 901px) { #spot-options .option { padding-top: 4px; padding-bottom: 4px; } }
@@ -276,6 +281,7 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 .solved .fixline { font: 16px/1.8 var(--mono); white-space: pre-wrap; padding: 2px 12px; margin: 0 0 2px; width: fit-content; max-width: 100%; }
 .solved .fixline.before { background: var(--bad-deep); color: #ffc4c6; }
 .solved .fixline.after { background: var(--green-deep); color: var(--strong); }
+.solved .by { font: 20px var(--dot); color: var(--green); margin-bottom: 14px; }
 .rankup { font: 24px var(--dot); color: var(--green); }
 .rankup b { font-weight: 400; }
 #line-quiz:not(:empty), #flow-check:not(:empty) { margin-top: 40px; }
@@ -286,7 +292,7 @@ body.cctv-on .statusbar, body.menu-open .statusbar { display: none; }
 #spot-options:not(:empty) { margin-top: 10px; }
 #spot-options code { white-space: pre-wrap; margin-left: 8px; }
 #spot-options b { margin-right: 10px; }
-mark.spot { color: inherit; background: #14643a; }
+mark.spot { color: inherit; background: #115731; }
 mark.spot[data-n]::before { content: attr(data-n); font: 16px/1 var(--dot); color: #000; background: var(--green); padding: 1px 5px; margin-right: 5px; }
 
 /* ── 결과 맞히기 ── */
@@ -436,6 +442,7 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 .dict-ex .code-line .ln { width: 28px; padding-right: 10px; }
 .dict-ex .code-line.bad { background: var(--bad-deep); }
 .dict-ex .code-line.good { background: var(--green-deep); }
+.dict-ex .bad .ln, .dict-ex .good .ln { color: #c3d3c8; }
 .dict-item .type.same { opacity: 0; }
 .dict-item summary:hover .type.same, .dict-item[open] .type.same { opacity: 1; }
 .dict-group { margin-bottom: 52px; }
@@ -600,7 +607,7 @@ body.hack-mode .mute-btn { pointer-events: auto; }
 
 /* ── 휴대폰 ── */
 @media (max-width: 900px) {
-  :root { --bar: 34px; }
+  :root { --bar: 40px; }
   .topbar { padding: 6px 16px; min-height: 56px; }
   .brand { font-size: 18px; }
   .menu-btn { display: block; background: none; border: none; color: var(--green); font: 18px var(--dot); padding: 12px 0 12px 12px; min-width: 56px; text-align: right; }
@@ -636,10 +643,11 @@ body.hack-mode .mute-btn { pointer-events: auto; }
   .card .state, .card .del { grid-column: 2; grid-row: 1; }
 
   /* 브라운 → 의뢰서 → 코드 → 단서함 → 현장 기록 순서로. 단서함은 막힌 그 자리에서 누를 수 있게 코드 바로 아래에 */
-  .case-grid { display: flex; flex-direction: column; gap: 28px; }
+  .case-grid { display: flex; flex-direction: column; gap: 22px; }
   .case-left, .case-right { display: contents; }
   .case-grid > *, .case-left > *, .case-right > * { width: 100%; min-width: 0; max-width: 100%; }
   .brown-box { order: 1; } #request-panel { order: 2; } .code-panel { order: 3; } #motive-panel, #solved-panel { order: 3; } #clue-panel { order: 4; } #scene-panel { order: 5; }
+  #clue-panel:not(:has(.clue)) h4 { display: none; } /* 아직 받은 단서가 없으면 버튼만 */
   .brown-box { position: sticky; top: 56px; z-index: 5; margin: 0 -16px; padding: 8px 16px 12px; width: calc(100% + 32px) !important; max-width: none !important; background: var(--bg); }
   .brown-box img { width: 54px; height: 54px; margin: 0; }
   .brown-box .bubble { font-size: 15.5px; line-height: 1.55; max-height: 9.4em; overflow-y: auto; }
@@ -701,6 +709,8 @@ body.hack-mode .mute-btn { pointer-events: auto; }
 /* 글자가 16px보다 작은 입력칸을 누르면 아이폰·아이패드가 화면을 확대해 버린다 */
 @media (pointer: coarse) {
   .key-tip { display: none; }
+  .ex-start select, #team-join { min-height: 44px; }
+  .pr-err { min-height: 44px; }
   .hl, .gutter, .editor textarea, .pr-answer, .small-area, input[type=text], input[type=search], .hack-line input, .share input, .mat-week input, .snip-code, select { font-size: 16px; }
 }
 /* 아주 좁은 휴대폰(320px 안팎)에서도 머리글이 한 줄에 들어오게 */

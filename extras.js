@@ -4,7 +4,6 @@
 // ------------------------------------------------------------------
 // 1. 처음 방문: 연습 사건 (읽는 설명 대신 한 번에 한 가지씩 직접 해 본다)
 // ------------------------------------------------------------------
-const TOUR_KEY = "bug-detective-office-tour-v1";
 function openTour() {
   endCoach();
   $("#tour").classList.remove("hidden");
@@ -13,7 +12,6 @@ function openTour() {
 }
 function closeTour() {
   $("#tour").classList.add("hidden");
-  keep.set(TOUR_KEY, "1");
 }
 
 // 엔진을 기다리지 않고 바로 시작하도록, 실행 결과를 미리 적어 둔 가장 쉬운 사건.
