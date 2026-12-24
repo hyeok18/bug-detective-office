@@ -18,11 +18,11 @@ const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });
 // ── 도우미 ──
 const solveCurrent = async (page) => { // 지금 사건을 사람이 누르는 순서대로 끝까지 푼다
   await page.click("#btn-run");
-  const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
+  const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], many: state.cur.c.culprits.length, code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
   await page.click(`#code-view [data-line="${c.line}"]`);
   await page.waitForSelector("#motive-panel:not(.hidden)");
   await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
-  const lines = c.code.split("\n"); lines[c.line - 1] = c.original;
+  const lines = c.code.split("\n"); lines.splice(c.line - 1, c.many, ...c.original.split("\n"));
   await page.fill("#editor", ["global", "reset"].includes(c.kind) ? c.good : lines.join("\n"));
   await page.click('[data-action="check-fix"]');
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
@@ -271,6 +271,18 @@ test("약점 사건, 오늘의 사건, 수배 명단에서 시작", async (page)
   await page.click('[data-kind="infinite"]');
   await page.waitForFunction(() => state.cur?.c.kind === "infinite");
   await solveCurrent(page);
+});
+
+test("순서가 바뀐 두 줄: 둘 중 어느 줄을 골라도 되고, 고친 두 줄을 보여 준다", async (page) => {
+  await start(page, "triangle", "line_order");
+  await page.click("#btn-run");
+  await page.click('#code-view [data-line="5"]');
+  await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
+  assert.match(await page.textContent("#code-title"), /4번째, 5번째 줄의 순서/);
+  await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));
+  await page.click('[data-action="check-fix"]');
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  assert.equal(await page.locator("#solved-panel .fixline.after").count(), 2);
 });
 
 test("자판만으로 사건 풀기", async (page) => {

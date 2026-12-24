@@ -494,6 +494,8 @@ const WRONG_RETORTS = [
   "그 줄은 무죄 같아요. 에러 메시지나 결과가 달라진 곳을 다시 봐요.",
 ];
 
+// 순서가 뒤바뀐 사건은 두 줄이 함께 범인이다
+const culpritText = (c) => (c.culprits.length > 1 ? `${c.culprits.join("번째, ")}번째 줄의 순서가 바뀌었어요` : `${c.culprits[0]}번째 줄이 틀렸어요`);
 function pickLine(n) {
   const cur = state.cur;
   if (!cur || cur.step !== 3) return;
@@ -561,7 +563,7 @@ function goArrest(message) {
   $("#editor-wrap").classList.remove("hidden");
   $("#btn-run").classList.add("hidden");
   $("#code-view").classList.add("hidden");
-  $("#code-title").textContent = "직접 고치기 (" + cur.c.culprits[0] + "번째 줄이 틀렸어요)";
+  $("#code-title").textContent = "직접 고치기 (" + culpritText(cur.c) + ")";
   const ed = $("#editor");
   setEditor(ed, cur.c.code);
   renderCode(cur.c.code, currentMarks());
@@ -626,7 +628,8 @@ function solve(code) {
   const before = rankInfo(totalSolved() - 1), rank = rankInfo();
   emit("case-solved", { opts: cur.opts, prog: cur.prog, kind: cur.c.kind });
   const info = state.kinds[cur.c.kind] || {};
-  const bugLine = cur.c.code.replace(/\n$/, "").split("\n")[cur.c.culprits[0] - 1] || "";
+  const codeLines = cur.c.code.split("\n"), bugLines = cur.c.culprits.map((n) => codeLines[n - 1] || "");
+  const fixLines = (kind, lines) => lines.map((l) => `<div class="fixline ${kind}">${highlightLine(l)}</div>`).join("");
   $("#motive-panel").classList.add("hidden");
   $("#btn-clue").classList.add("hidden");
   if (!cur.clue) $("#clue-panel").classList.add("hidden");
@@ -636,8 +639,8 @@ function solve(code) {
     <h3>사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
     <p>사건 이름은 <b>${esc(cur.c.name)}</b>이었어요.${s.attempts === 1 ? " 처음 잡은 버그라 현상수배 명단에 체포 도장을 찍었어요." : ""}</p>
     ${rank.name !== before.name ? `<p class="rankup">승진! 이제 <b>${rank.name}</b>이에요.</p>` : ""}
-    <div class="label">틀린 줄 (범인)</div><div class="fixline before">${highlightLine(bugLine)}</div>
-    <div class="label">바르게 고친 줄</div><div class="fixline after">${highlightLine(cur.c.original)}</div>
+    <div class="label">틀린 줄 (범인)</div>${fixLines("before", bugLines)}
+    <div class="label">바르게 고친 줄</div>${fixLines("after", cur.c.original.split("\n"))}
     <p><b>동기:</b> ${esc(info.motive || "")}.</p>
     <p><b>기억할 것:</b> ${glossHTML(esc(info.lesson || ""))}</p>
     <div class="editor-actions">
@@ -702,10 +705,10 @@ function giveClue() {
   } else if (cur.clue === 3) {
     cur.helped = true;
     const n = cur.c.culprits[0];
-    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>정답</b> · 범인은 <b>${n}번째 줄</b>이에요. ${esc(info.motive)}.<br>원래 코드: <code>${esc(cur.c.original.trim())}</code></div>`);
+    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>정답</b> · 범인은 <b>${cur.c.culprits.join(", ")}번째 줄</b>이에요. ${esc(info.motive)}.<br>원래 코드: ${cur.c.original.split("\n").map((l) => `<code>${esc(l.trim())}</code>`).join("<br>")}</div>`);
     cur.hintLines = [];
     if (cur.step < 5) goArrest("정답을 알려 드렸어요. 이제 직접 고쳐 봐요! 고치는 건 탐정 도일남의 몫이에요.");
-    else $("#code-title").textContent = "직접 고치기 (" + n + "번째 줄이 틀렸어요)";
+    else $("#code-title").textContent = "직접 고치기 (" + culpritText(cur.c) + ")";
   } else {
     cur.clue = 3;
     say("더 드릴 단서가 없어요. 단서함의 정답을 보고 편집기에서 고쳐 봐요!");
@@ -893,6 +896,7 @@ const GLYPHS = {
   division: "//", range_end: "n-1", range_step: "-1", accum: "+=", reset: "=0", infinite: "∞", index_over: "[n]", key_typo: "{k}",
   no_call: "f", arg_missing: "f(_)", return_print: "None", global: "global", readline: "line", file_mode: "r/w", except_type: "try",
   self: "self.", self_param: "(self)", init_name: "__",
+  compare_flip: "> <", wrong_op: "+ -", start_value: "0 1", index_one: "[1]", return_early: "ret", line_order: "↑↓",
 };
 
 // ------------------------------------------------------------------

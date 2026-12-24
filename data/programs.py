@@ -726,6 +726,49 @@ print("짝수 개수:", count)
 ''',
     },
     {
+        "id": "passcount",
+        "concept": "함수",
+        "title": "합격자 세기",
+        "client": "자격증 시험장",
+        "story": "합격자가 몇 명인지 세어 주는 함수가 엉뚱한 숫자를 말해요. 합격증을 몇 장 뽑아야 할지 모르겠어요.",
+        "inputs": [],
+        "code": '''def count_pass(scores, cut):
+    count = 0
+    for s in scores:
+        if s >= cut:
+            count = count + 1
+    return count
+
+morning = [55, 80, 60, 92]
+evening = [71, 48, 60]
+a = count_pass(morning, 60)
+b = count_pass(evening, 60)
+print("오전 합격:", a, "명")
+print("오후 합격:", b, "명")
+print("합격증:", a + b, "장")
+''',
+    },
+    {
+        "id": "longest",
+        "concept": "함수",
+        "title": "가장 긴 단어",
+        "client": "끝말잇기 동아리",
+        "story": "가장 긴 단어를 찾아 주는 함수가 이상한 단어를 골라요. 결승전에 쓸 거예요!",
+        "inputs": [],
+        "code": '''def longest(words):
+    best = words[0]
+    for w in words:
+        if len(w) > len(best):
+            best = w
+    return best
+
+animals = ["곰", "고양이", "도마뱀붙이", "오리"]
+answer = longest(animals)
+print("가장 긴 단어:", answer)
+print("글자 수:", len(answer))
+''',
+    },
+    {
         "id": "greet",
         "concept": "함수",
         "title": "인사 로봇",
