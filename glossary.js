@@ -2,6 +2,12 @@
 // 설명 글 속 코딩 낱말에 점선 밑줄을 긋고, 누르면 쉬운 뜻을 보여 준다.
 "use strict";
 
+// 쿠키를 모두 막은 브라우저에서는 저장 공간을 만지기만 해도 에러가 난다. 그래도 사이트는 되어야 한다.
+const keep = {
+  get(key, where = "localStorage") { try { return window[where].getItem(key); } catch { return null; } },
+  set(key, value, where = "localStorage") { try { window[where].setItem(key, value); } catch { /* 이번에만 기억하지 못한다 */ } },
+};
+
 const GLOSSARY = {
   "에러": "파이썬이 코드를 읽거나 실행하다가 '이건 못 하겠어요' 하고 멈추면서 남기는 메시지예요.",
   "실행": "적어 둔 코드를 컴퓨터가 위에서부터 한 줄씩 진짜로 해 보는 거예요.",
@@ -66,7 +72,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
   glossAt = performance.now();
-  localStorage.setItem(GLOSS_SEEN_KEY, "1");
+  keep.set(GLOSS_SEEN_KEY, "1");
   document.body.classList.remove("gloss-new");
   pop.innerHTML = `<b>${g.dataset.gl}</b> · ${GLOSSARY[g.dataset.gl]}`;
   pop.classList.remove("hidden");
@@ -77,7 +83,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideGloss(); });
 window.addEventListener("scroll", () => { if (performance.now() - glossAt > 400) hideGloss(); }, { passive: true });
 window.addEventListener("hashchange", hideGloss);
-if (!localStorage.getItem(GLOSS_SEEN_KEY)) document.body.classList.add("gloss-new");
+if (!keep.get(GLOSS_SEEN_KEY)) document.body.classList.add("gloss-new");
 
 function renderTerms() {
   const row = ([w, d]) => `<div class="term"><b>${w}</b>${d}</div>`;

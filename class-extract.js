@@ -429,7 +429,7 @@ function loadOcr() {
     if (!window.Tesseract) await loadScript("vendor/tesseract/tesseract.min.js");
     const make = async (lang) => {
       const w = await Tesseract.createWorker(lang, 1, {
-        workerPath: vendorURL("tesseract/worker.min.js"), corePath: vendorURL("tesseract/core"), langPath: vendorURL("tesseract/lang"),
+        workerPath: vendorURL("tesseract/worker.min.js"), workerBlobURL: false, corePath: vendorURL("tesseract/core"), langPath: vendorURL("tesseract/lang"),
       });
       await w.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" });
       return w;

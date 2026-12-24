@@ -109,7 +109,11 @@ const store = {
     catch { if (!this.failed) toast("기록을 저장하지 못했어요. 브라우저의 저장 공간이 꽉 찼거나 막혀 있어요."); this.failed = true; }
   },
   // 다른 탭에서 푼 기록을 받아 온다. 그러지 않으면 이 탭이 저장할 때 다른 탭의 기록을 덮어쓴다.
-  sync() { if (!this.failed) { this.load(); emit("synced"); } },
+  sync() {
+    if (this.failed || JSON.stringify(this.data) === keep.get(STORE_KEY)) return;
+    this.load();
+    emit("synced");
+  },
   kindStat(kind) { return (this.data.stats[kind] ||= { attempts: 0, solo: 0, helped: 0, wrongPicks: 0, wrongMotives: 0 }); },
 };
 
@@ -868,7 +872,7 @@ async function makeCases(prefill) {
     <div class="editor-actions"><button class="btn primary" data-action="play-made">이 코드로 사건 풀기</button>
       <button class="btn" data-action="cctv-made">CCTV로 한 줄씩 보기</button></div>
     <div class="share"><div class="label">친구에게 이 사건 파일 보내기 (링크에 코드가 담겨 있어요)</div>
-      <input type="text" readonly value="${esc(link)}" onclick="this.select()">
+      <input type="text" readonly value="${esc(link)}" data-action="select-link">
       <button class="btn small" data-action="copy-link">링크 복사</button></div>
     <p class="note">사건 파일은 <b>사건 받기</b> 화면의 <b>내가 만든 사건 파일</b>에도 저장돼요.</p>`;
 }
@@ -1105,6 +1109,7 @@ document.addEventListener("click", (e) => {
   else if (a === "maker-sample") { $("#maker-title").value = "예시: 큰 수 고르기"; setEditor($("#maker-code"), SAMPLE); $("#maker-inputs").value = ""; checkPaste(); }
   else if (a === "fix-paste") fixPaste();
   else if (a === "play-made") { if (state.makerLast) startCase(state.makerLast); }
+  else if (a === "select-link") t.select();
   else if (a === "copy-link") { const inp = $(".share input"); inp.select(); (navigator.clipboard?.writeText(inp.value) || Promise.reject()).then(() => (t.textContent = "복사했어요!"), () => toast("링크를 길게 눌러 직접 복사해 주세요.")); }
   else if (a === "reset-journal") { if (confirm("수사 일지, 에러 사전, 결과 맞히기 기록을 모두 지울까요? 되돌릴 수 없어요.")) { store.data.stats = {}; store.data.errorsMet = {}; store.data.history = []; store.data.solved = {}; store.data.quiz = {}; delete store.data.daily; store.save(); renderJournal(); } }
 });
@@ -1120,6 +1125,7 @@ document.addEventListener("keydown", (e) => {
 // 13. 시작
 // ------------------------------------------------------------------
 (async function init() {
+  $("#fonts").media = "all"; // 첫 화면을 막지 않으려고 여기서 켠다
   store.load();
   bindEditor($("#editor"), $("#editor-gutter"));
   bindEditor($("#maker-code"), $("#maker-gutter"));
@@ -1128,6 +1134,8 @@ document.addEventListener("keydown", (e) => {
   window.addEventListener("hashchange", route);
   window.addEventListener("storage", (e) => { if (e.key === STORE_KEY || e.key === null) store.sync(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) store.sync(); });
+  // 다른 탭에서 사건 파일을 더하거나 지우면 목록의 번호가 달라진다
+  document.addEventListener("bdo:synced", () => { if ($("#view-cases").classList.contains("active")) renderPrograms(); });
   $("#editor").addEventListener("input", () => { if (state.cur?.step === 5) saveSession(); });
   // 처음 온 사람이 누를 첫 사건 (index.html이 먼저 받아 둔 것을 쓴다)
   const firstCase = store.data.firstDone ? Promise.resolve() : caseFile("receipt").catch(() => {});

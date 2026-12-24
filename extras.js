@@ -13,7 +13,7 @@ function openTour() {
 }
 function closeTour() {
   $("#tour").classList.add("hidden");
-  localStorage.setItem(TOUR_KEY, "1");
+  keep.set(TOUR_KEY, "1");
 }
 
 // 엔진을 기다리지 않고 바로 시작하도록, 실행 결과를 미리 적어 둔 가장 쉬운 사건.
@@ -131,7 +131,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if ($("#in-app").classList.contains("hidden") && !localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
+  if ($("#in-app").classList.contains("hidden") && !keep.get(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
@@ -448,7 +448,7 @@ function hackLeave() {
 // ------------------------------------------------------------------
 let audioCtx = null;
 const MUTE_KEY = "bug-detective-office-muted";
-let muted = localStorage.getItem(MUTE_KEY) === "1";
+let muted = keep.get(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
   b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
@@ -456,7 +456,7 @@ function renderMute() {
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
 }
-$("#mute-btn").addEventListener("click", () => { muted = !muted; localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
+$("#mute-btn").addEventListener("click", () => { muted = !muted; keep.set(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
 renderMute();
 // 사이트에서 쓰는 꽥 소리 (quack.js 의 QUACK_PRESETS 중 하나)
 const QUACK_DEFAULT = "R4";
@@ -591,11 +591,11 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) $("#ios-note").classList.remove("hidden");
 
 // 단체방의 링크를 누르면 카카오톡 안의 브라우저로 열린다. 크롬·사파리와 저장 공간이 달라 기록이 갈라지니 먼저 알려 준다.
-if (/KAKAOTALK/i.test(navigator.userAgent) && !sessionStorage.getItem("bdo-stay-inside")) $("#in-app").classList.remove("hidden");
+if (/KAKAOTALK/i.test(navigator.userAgent) && !keep.get("bdo-stay-inside", "sessionStorage")) $("#in-app").classList.remove("hidden");
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-action]")?.dataset.action;
   if (a === "open-outside") {
     location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
     setTimeout(() => $("#in-app-help").classList.remove("hidden"), 1200);
-  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); sessionStorage.setItem("bdo-stay-inside", "1"); if (!localStorage.getItem(TOUR_KEY) && location.hash.length < 2) openTour(); }
+  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); if (!keep.get(TOUR_KEY) && location.hash.length < 2) openTour(); }
 });

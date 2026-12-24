@@ -323,6 +323,11 @@ test("탭 두 개에서 풀어도 서로의 기록을 덮어쓰지 않는다", a
   await start(page, "grade", "boundary"); await solveCurrent(page);
   assert.deepEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem(STORE_KEY)).solved).sort()), ["cafe", "grade"]);
   assert.equal(await other.evaluate(() => store.data.solved.grade), 1);
+  // 다른 탭에서 사건 파일이 늘면 목록도 바뀌어, 엉뚱한 것을 지우지 않는다
+  await page.evaluate(() => { store.data.myPrograms = [{ title: "가", code: "print(1)", created: 1 }]; store.save(); location.hash = "cases"; });
+  await page.waitForSelector("[data-myprog]");
+  await other.evaluate(() => { store.sync(); store.data.myPrograms.unshift({ title: "나", code: "print(2)", created: 2 }); store.save(); });
+  await page.waitForFunction(() => document.querySelectorAll("[data-myprog]").length === 2);
   // 열어 둔 주차 화면도 새 기록을 가리켜야 지우기가 된다
   await page.evaluate(() => { store.data.weeks = [{ week: 3, files: [], concepts: [], snippets: [{ code: "print(1)", ok: true }], solved: [], ran: [], reviewed: 0, read: false }]; store.save(); location.hash = "class/3"; });
   await page.waitForSelector("#wk-run");
@@ -402,6 +407,27 @@ test("휴대폰: 옆으로 밀리지 않고, 메뉴와 기호 줄이 된다", as
     assert.ok(over <= 0, `${v} 화면이 ${over}px 넘침`);
   }
 }, { phone: true });
+
+test("받은 링크의 코드는 사이트 파일이나 인터넷에 손대지 못한다", async (page) => {
+  const run = (code) => page.evaluate(async (c) => (await engine.call({ action: "run", code: c, inputs: [] })).output, code);
+  await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
+  const probe = 'from pyodide.code import run_js\nprint(run_js("[\'caches\',\'fetch\',\'indexedDB\',\'Worker\',\'XMLHttpRequest\'].map((k) => typeof self[k] + typeof Object.getOwnPropertyDescriptor(WorkerGlobalScope.prototype, k)?.get).join()"))';
+  assert.equal((await run(probe)).trim(), Array(5).fill("undefinedundefined").join());
+  // 화면에 끼어든 스크립트도 실행되지 않는다
+  await page.evaluate(() => { document.querySelector("#boot").innerHTML = '<img src="x" onerror="window.hacked = 1">'; });
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+  assert.equal(await page.evaluate(() => document.querySelector("#fonts").media), "all");
+});
+
+test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => {
+  await page.addInitScript(() => { for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("막힘", "SecurityError"); } }); });
+  await page.reload(); await page.waitForFunction(() => state.programs.length);
+  await page.waitForSelector("#tour:not(.hidden)"); await page.keyboard.press("Escape");
+  await start(page, "grade", "boundary"); await solveCurrent(page);
+  await page.click("#mute-btn");
+  for (const v of ["predict", "team", "class", "journal", "dictionary"]) { await page.evaluate((h) => (location.hash = h), v); await page.waitForSelector(`#view-${v}.active`); }
+}, { fresh: true });
 
 test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, ctx) => {
   await page.evaluate(() => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready));

@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <!-- 화면에 끼어든 스크립트는 실행하지 않는다. 아래 <script>를 고치면 sha256도 바꿔야 한다. -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval' 'sha256-6QpsCYn/ROcfr1dRSUDGMI6trouzAgKpd043YaBrmFo='; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트. 설치도 가입도 없어요.">
@@ -25,7 +27,7 @@
     try { if (!localStorage.getItem("bug-detective-office-v1")) document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "fetch", crossOrigin: "anonymous", href: "data/cases/receipt.json" })); } catch { /* 저장 공간이 막힌 브라우저 */ }
   </script>
   <!-- 글꼴 목록은 커서, 첫 화면을 막지 않도록 뒤에서 받는다 -->
-  <link rel="stylesheet" href="vendor/fonts/fonts.css" media="print" onload="this.media='all'">
+  <link id="fonts" rel="stylesheet" href="vendor/fonts/fonts.css" media="print">
   <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
