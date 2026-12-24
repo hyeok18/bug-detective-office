@@ -1888,8 +1888,8 @@ def _show(value, depth=0):
         how = {"r": "읽기용으로 ", "w": "쓰기용으로 ", "a": "이어 쓰기용으로 "}.get(str(getattr(value, "mode", ""))[:1], "")
         text = "닫힌 파일" if value.closed else how + "연 파일"
     elif hasattr(value, "__dict__") and depth < 2:
-        text = type(value).__name__ + " 객체(" + ", ".join(
-            k + "=" + _show(v, depth + 1) for k, v in list(vars(value).items())[:6]) + ")"
+        inside = ", ".join(k + "=" + _show(v, depth + 1) for k, v in list(vars(value).items())[:6])
+        text = type(value).__name__ + " 객체" + ("(" + inside + ")" if inside else "")
     else:
         text = "<" + type(value).__name__ + ">"
     return text if len(text) <= 120 else text[:117] + "…"
@@ -1959,6 +1959,37 @@ def _bare(node):
     """왼쪽에 쓴 그대로: 튜플을 (a, b)가 아니라 a, b로."""
     text = ast.unparse(node)
     return text[1:-1] if isinstance(node, ast.Tuple) and node.elts else text
+
+
+def _changes(call, frame):
+    """리스트·딕셔너리·세트를 바꾸는 줄(a.append(3))이 무엇을 하는지. 모르는 것이면 None."""
+    if not isinstance(call.func, ast.Attribute) or call.keywords or not isinstance(call.func.value, (ast.Name, ast.Attribute)):
+        return None
+    owner = _peek(call.func.value, frame)
+    args = [_peek(a, frame) for a in call.args]
+    if not owner or None in args:
+        return None
+    name, how, got = "`" + ast.unparse(call.func.value) + "`", call.func.attr, ["`" + _show(a[1]) + "`" for a in args]
+    kind = type(owner[1])
+    if kind is str and hasattr(str, how):
+        return name + "에 든 글자로 새 값을 만들지만 어디에도 담지 않아요. 그래서 " + name + " 값은 그대로예요."
+    say = {
+        (list, "append", 1): "{n} 맨 뒤에 {0} 값을 붙여요.",
+        (list, "insert", 2): "{n}의 {0}번 자리에 {1} 값을 끼워 넣어요.",
+        (list, "remove", 1): "{n}에서 처음 나오는 {0} 값을 빼요.",
+        (list, "pop", 0): "{n}의 맨 뒤 값을 빼요.",
+        (list, "pop", 1): "{n}의 {0}번 자리 값을 빼요.",
+        (list, "sort", 0): "{n} 안의 값을 작은 것부터 차례로 놓아요.",
+        (list, "reverse", 0): "{n} 안의 순서를 거꾸로 뒤집어요.",
+        (list, "extend", 1): "{n} 뒤에 {0} 안의 값을 하나씩 이어 붙여요.",
+        (list, "clear", 0): "{n}의 값을 모두 비워요.",
+        (dict, "pop", 1): "{n}에서 {0} 키와 그 값을 빼요.",
+        (dict, "update", 1): "{n}에 {0} 내용을 더해 넣어요. 같은 키는 새 값으로 바뀌어요.",
+        (dict, "clear", 0): "{n}의 값을 모두 비워요.",
+        (set, "add", 1): "{n}에 {0} 값을 넣어요. 이미 있으면 그대로예요.",
+        (set, "remove", 1): "{n}에서 {0} 값을 빼요.",
+    }.get((kind, how, len(got)))
+    return say and say.format(*got, n=name)
 
 
 def _narrate(node, frame):
@@ -2040,7 +2071,7 @@ def _narrate(node, frame):
             opened = frame.f_locals.get(name, frame.f_globals.get(name))
             reading = str(getattr(opened, "mode", "")).startswith("r")
             return "`" + src(call.func.value) + "` 파일을 닫아요." + (" 다 읽었으면 닫아 두는 게 좋아요." if reading else " 쓴 내용이 이때 확실히 저장돼요.")
-        return "`" + src(call.func) + "()` 함수를 불러서 실행해요."
+        return _changes(call, frame) or "`" + src(call.func) + "()` 함수를 불러서 실행해요."
     if isinstance(node, ast.Match):
         return "`" + src(node.subject) + "` 값과 맞는 case를 위에서부터 찾아요."
     if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
@@ -2120,8 +2151,11 @@ def _tell_result(steps, meta, output, error=None, cut=False):
             if isinstance(target, ast.Name) and target.id in later["vars"]:
                 read = node.value.func.attr if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) else ""
                 ended = later["vars"][target.id] == "''"
+                maker = node.value.func.id if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) else ""
+                made = maker if maker and later["vars"][target.id].startswith(maker + " 객체") else ""
                 step["say"] = {"readline": "더 읽을 줄이 없어서 빈 글자가 나와요. " if ended else "파일에서 다음 한 줄을 읽어요. ", "readlines": "파일의 남은 줄을 모두 읽어서 리스트로 만들어요. "}.get(read, "") + \
-                    "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id])
+                    ("새 `%s` 객체를 만들어서 `%s`에 넣어요." % (made, target.id) if made else
+                     "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id]))
         elif isinstance(node, ast.Assign) and step["say"].startswith("입력을") and later:
             target, value = node.targets[0], node.value
             got = later["vars"].get(target.id) if isinstance(target, ast.Name) else None
@@ -2144,7 +2178,8 @@ def _tell_result(steps, meta, output, error=None, cut=False):
                 and node.value.func.attr != "close" and later:
             owner = ast.unparse(node.value.func.value)
             if owner in later["vars"] and later["vars"][owner] != step["vars"].get(owner):
-                step["say"] = "`%s` 이 줄이 끝나면 `%s`에는 `%s` 값이 들어 있어요." % (ast.unparse(node), owner, later["vars"][owner])
+                step["say"] = (_changes(node.value, frame) and step["say"] + " 끝나면" or "`%s` 이 줄이 끝나면" % ast.unparse(node)) + \
+                    " `%s`에는 `%s` 값이 들어 있어요." % (owner, later["vars"][owner])
         elif isinstance(node, ast.Expr) and step["say"].startswith("화면에"):
             upto = steps[i + 1]["out"] if i + 1 < len(steps) else step["out"]
             text = output[step["out"]:upto]
