@@ -357,7 +357,7 @@ async function readPptx(file, onStep) {
 // 5. 실습 파일 (.ipynb, .py)
 // ------------------------------------------------------------------
 // 코랩에서만 되는 줄(설치, 드라이브 연결)은 빼고, 코랩 폴더 경로는 파일 이름만 남긴다.
-const COLAB_LINE = /^\s*(?:!|%{1,2}[a-z]|get_ipython\(|from google\.colab\b|import google\.colab\b|drive\.(?:mount|flush_and_unmount)\(|(?:\w+\s*=\s*)?files\.(?:upload|download)\()/;
+const COLAB_LINE = /^\s*(?:!|%{1,2}[a-z]+(?:[ \t]|$)|get_ipython\(|from google\.colab\b|import google\.colab\b|drive\.(?:mount|flush_and_unmount)\(|(?:\w+\s*=\s*)?files\.(?:upload|download)\()/;
 const colabCode = (src) => src.replace(/\r\n?/g, "\n").split("\n").filter((l) => !COLAB_LINE.test(l)).join("\n")
   .replace(/(["'])\/content\/(?:[^"'\n/]*\/)*/g, "$1").trimEnd();
 

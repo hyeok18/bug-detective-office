@@ -838,7 +838,8 @@ const SUSPICIOUS = [
   { re: /＝/g, to: "=", what: "한글 자판 등호(＝)" },
   { re: /＋/g, to: "+", what: "한글 자판 더하기(＋)" },
   { re: /[₩￦](?=[nt])/g, to: "\\", what: "역슬래시 대신 들어간 원화 기호(₩n)" },
-  { re: /^[ ]*[!%].*$/gm, to: "", what: "코랩 전용 명령(!pip, %matplotlib 같은 줄)" },
+  { re: /^[ \t]*(?:!|%{1,2}[a-z]+(?:[ \t]|$)|get_ipython\(|from google\.colab\b|import google\.colab\b|drive\.mount\(|(?:\w+\s*=\s*)?files\.(?:upload|download)\().*\n?/gm, to: "", what: "코랩 전용 명령(!pip, 드라이브 연결 같은 줄)" },
+  { re: /(["'])\/content\/(?:[^"'\n/]*\/)*/g, to: "$1", what: "코랩 폴더 경로(/content/)" },
   { re: /\t/g, to: "    ", what: "탭 문자(스페이스 4칸으로 바꿈)" },
 ];
 
