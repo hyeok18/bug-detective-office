@@ -312,6 +312,7 @@ test("에러 사전: 메시지를 통째로 붙여 넣으면 꼭 맞는 풀이 �
     assert.equal(await page.locator("#dict-list .dict-item").count(), 1);
     assert.match(await page.textContent("#dict-list .title"), new RegExp(title));
   }
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll(".gl")].every((e) => ["none", "normal"].includes(getComputedStyle(e, "::before").content))), "낱말 앞에 다른 글자가 붙지 않는다");
   await page.fill("#dict-search", "TypeError");
   await page.locator("#dict-list .dict-item[open] .gl").first().press("Enter"); // 자판만으로도 낱말 뜻이 열린다
   assert.ok(await page.isVisible("#gloss-pop"));

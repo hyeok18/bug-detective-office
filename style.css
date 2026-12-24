@@ -154,8 +154,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
 
 .how { display: grid; grid-template-columns: repeat(5, 1fr); gap: 28px; margin: 40px 0 16px; padding-top: 24px;
   border-top: 1px solid var(--line); }
-.how-step span { color: var(--neon); font-weight: 700; margin-right: 6px; }
-.how-step span::before { content: "0"; }
+.how-step > span { color: var(--neon); font-weight: 700; margin-right: 6px; }
+.how-step > span::before { content: "0"; }
 .how-step b { color: var(--ink); }
 .how-step p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 
