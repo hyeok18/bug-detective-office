@@ -1124,6 +1124,8 @@ document.addEventListener("keydown", (e) => {
       store.data.solvedMoved = true; store.save();
     }
   } catch { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); }
+  // 느린 인터넷에서는 사건 파일이 뒤쪽 스크립트(class.js, team.js)보다 먼저 온다. 다 읽힌 다음에 화면을 연다.
+  if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   $$("[data-gloss]").forEach((el) => (el.innerHTML = glossHTML(el.innerHTML)));
   if (location.hash === "#case" && resumeCase()) return;
   route();

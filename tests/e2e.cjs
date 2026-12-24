@@ -245,6 +245,19 @@ test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리�
   }
 });
 
+test("느린 인터넷: 뒤쪽 파일이 늦게 와도 링크로 바로 연 화면이 뜬다", async (page, ctx) => {
+  const slow = await ctx.newPage(), errors = [];
+  slow.on("pageerror", (e) => errors.push(e.message));
+  await slow.route(/\/(team|class|exam)\.js/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  for (const [hash, sel] of [["#team/K7QF06", '[data-team="go"]'], ["#class", "#class-msg"]]) {
+    await slow.goto("about:blank");
+    await slow.goto(page.url().split("#")[0] + hash);
+    await slow.waitForSelector(sel, { state: "attached" });
+    await slow.waitForTimeout(300);
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
   await page.click('.menu [data-nav="cases"]');
   await page.click('[data-nav="team"]');

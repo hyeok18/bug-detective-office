@@ -591,6 +591,7 @@ function fixOcrCode(line, kor = "") {
   const cell = line.match(CELL);
   if (cell) return cell[0] + fixOcrCode(line.slice(cell[0].length), kor);
   let first = true;
+  line = line.replace(/("[^"]*"|'[^']*'|#.*$)|(\S) {2,}(?=\S)/g, (m, kept, c) => kept || c + " "); // 코드 속 넓은 빈칸은 하나로
   line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
   line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
   if (/^\s*\w+ = \[/.test(line)) line = line.replace(/([가-힣]) "(?=[,\]])/g, '$1"');
