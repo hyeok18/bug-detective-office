@@ -383,6 +383,8 @@ function openCase(prog, c, opts = {}) {
   $("#case-expected").textContent = c.expected || "(출력 없음)";
   $("#clue-list").innerHTML = "";
   $("#btn-clue").textContent = "브라운, 단서 줘!";
+  $("#btn-clue").classList.remove("hidden");
+  $("#clue-panel").classList.remove("hidden");
   $("#scene").innerHTML = '<p class="muted">아직 실행하지 않았어요. 실행 버튼을 눌러 조사를 시작해요.</p>';
   $("#motive-panel").classList.add("hidden");
   $("#solved-panel").classList.add("hidden");
@@ -622,6 +624,8 @@ function solve(code) {
   const info = state.kinds[cur.c.kind] || {};
   const bugLine = cur.c.code.replace(/\n$/, "").split("\n")[cur.c.culprits[0] - 1] || "";
   $("#motive-panel").classList.add("hidden");
+  $("#btn-clue").classList.add("hidden");
+  if (!cur.clue) $("#clue-panel").classList.add("hidden");
   const p = $("#solved-panel");
   p.classList.remove("hidden");
   p.innerHTML = `
@@ -929,7 +933,7 @@ function syncGutter(ta, gutter) {
 }
 // 화면에서 값을 바꿀 때는 항상 이 함수를 쓴다 (줄 번호와 색이 같이 바뀐다).
 function setEditor(ta, code) {
-  ta.value = code;
+  ta.value = code.replace(/\n$/, ""); // 끝의 빈 줄 번호가 하나 더 보이지 않게
   ta.dispatchEvent(new Event("input", { bubbles: true }));
 }
 

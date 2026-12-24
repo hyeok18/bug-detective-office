@@ -13,6 +13,7 @@ async function renderPredict() {
   }
   renderTopics();
   if (!predict.cur) nextQuiz();
+  document.dispatchEvent(new CustomEvent("bdo:predict-ready"));
 }
 
 function renderTopics() {
@@ -31,7 +32,11 @@ function nextQuiz() {
   const pool = predict.all.filter((q) => (!predict.topic || q.concept === predict.topic) && q !== predict.cur);
   const list = pool.length ? pool : predict.all;
   const solved = (q) => log[quizKey(q)]?.ok || 0;
-  const fresh = list.filter((q) => !solved(q));
+  let fresh = list.filter((q) => !solved(q));
+  if (!predict.topic) { // 전체에서는 배우는 순서대로, 아직 남은 개념 앞쪽 세 개 안에서
+    const near = state.course.filter((c) => fresh.some((q) => q.concept === c)).slice(0, 3);
+    fresh = fresh.filter((q) => near.includes(q.concept));
+  }
   const easy = Math.min(...(fresh.length ? fresh : list).map((q) => q.level));
   const q = weightedPick(fresh.length ? fresh : list, (x) => (x.level === easy ? 5 : 1) * (log[quizKey(x)]?.no ? 2 : 1) / (1 + solved(x)));
   showQuiz(q);
@@ -52,6 +57,8 @@ function showQuiz(q) {
 
 const tidy = (s) => s.replace(/\r/g, "").split("\n").map((l) => l.trimEnd()).join("\n").replace(/\n+$/, "");
 const straight = (s) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
+
+const isRight = (q, text, saidError) => tidy(straight(text)) === tidy(q.output) && saidError === !!q.error;
 
 // 어디가 다른지 한 가지만 짚어 준다.
 function whyWrong(want, got, q, saidError) {
@@ -75,7 +82,7 @@ function checkQuiz() {
   if (!q || predict.done) return;
   const got = tidy(straight($("#pr-answer").value)), want = tidy(q.output), saidError = $("#pr-error").checked;
   if (!got && !saidError) { $("#pr-result").innerHTML = '<p class="warn">화면에 나올 것 같은 결과를 먼저 적어 주세요. 틀려도 괜찮아요.</p>'; $("#pr-answer").focus(); return; }
-  const right = got === want && saidError === !!q.error;
+  const right = isRight(q, got, saidError);
   const rec = (quizLog()[quizKey(q)] ||= { ok: 0, no: 0 });
   if (!right) {
     if (!predict.tries++) { rec.no++; store.save(); }

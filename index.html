@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" href="assets/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -170,6 +170,9 @@
     <section id="view-predict" class="view">
       <h2>결과 맞히기</h2>
       <p class="sub">실행하지 않고 눈으로만 읽어서, 화면에 나올 결과를 <b>한 글자까지 똑같이</b> 써 보세요. 시험 직전에 하기 좋아요.</p>
+      <div id="exam" class="hidden"></div>
+      <div id="pr-practice">
+      <div class="ex-start" id="ex-start"></div>
       <div class="topics" id="pr-topics" role="group" aria-label="개념 고르기"></div>
       <div class="pr-grid" id="pr-top">
         <div>
@@ -178,7 +181,7 @@
         </div>
         <div>
           <label class="label" for="pr-answer">화면에 나올 결과</label>
-          <textarea id="pr-answer" class="small-area" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
+          <textarea id="pr-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
           <label class="pr-err"><input type="checkbox" id="pr-error"> <span>여기까지 나온 뒤에 <b>에러</b>가 나서 멈춰요</span></label>
           <div class="editor-actions" id="pr-check">
             <button class="btn primary" data-pr="check">답 맞춰 보기</button>
@@ -190,6 +193,7 @@
             <button class="btn" data-pr="cctv">CCTV로 한 줄씩 보기</button>
           </div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -260,6 +264,7 @@
       <p class="note" id="journal-quiz"></p>
       <div class="journal-actions">
         <button class="btn primary" data-action="weak-case">약점 사건 받기</button>
+        <button class="btn" data-action="share-card">그림으로 저장</button>
         <button class="btn ghost" data-action="reset-journal">기록 지우기</button>
       </div>
       <h3 class="wanted-title">현상수배 명단 <span class="muted" id="wanted-count"></span></h3>
@@ -368,15 +373,16 @@
     <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
-  <script src="quack.js?v=9"></script>
-  <script src="glossary.js?v=9"></script>
-  <script src="highlight.js?v=9"></script>
-  <script src="app.js?v=9"></script>
-  <script src="cctv.js?v=9"></script>
-  <script src="predict.js?v=9"></script>
-  <script src="concepts.js?v=9"></script>
-  <script src="class-extract.js?v=9"></script>
-  <script src="class.js?v=9"></script>
-  <script src="extras.js?v=12"></script>
+  <script src="quack.js?v=10"></script>
+  <script src="glossary.js?v=10"></script>
+  <script src="highlight.js?v=10"></script>
+  <script src="app.js?v=10"></script>
+  <script src="cctv.js?v=10"></script>
+  <script src="predict.js?v=10"></script>
+  <script src="exam.js?v=10"></script>
+  <script src="concepts.js?v=10"></script>
+  <script src="class-extract.js?v=10"></script>
+  <script src="class.js?v=10"></script>
+  <script src="extras.js?v=13"></script>
 </body>
 </html>

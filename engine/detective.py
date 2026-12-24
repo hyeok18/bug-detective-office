@@ -1523,6 +1523,12 @@ def _peek(node, frame):
         return None
 
 
+def _bare(node):
+    """왼쪽에 쓴 그대로: 튜플을 (a, b)가 아니라 a, b로."""
+    text = ast.unparse(node)
+    return text[1:-1] if isinstance(node, ast.Tuple) and node.elts else text
+
+
 def _narrate(node, frame):
     """이 줄이 지금 하는 일을 한 문장으로. (탐정에게 브라운이 해 주는 설명)"""
     src = ast.unparse
@@ -1532,18 +1538,20 @@ def _narrate(node, frame):
             return "조건이 맞는지 확인해요."
         filled, value = got
         shown = src(node.test)
+        if isinstance(node.test, ast.Constant):
+            shown, filled = "항상", "항상"
         step = "" if filled == shown else " → " + filled
         if isinstance(node, ast.While):
             end = "참이라서 반복 안으로 들어가요." if value else "거짓이라서 반복이 끝나요."
         else:
             end = "참이라서 안쪽 줄을 실행해요." if value else "거짓이라서 안쪽 줄은 건너뛰어요."
-        return "`" + shown + step + "` " + end
+        return ("항상 " if shown == "항상" else "`" + shown + step + "` ") + end
     if isinstance(node, ast.For):
-        return "`" + src(node.iter) + "`에서 다음 값을 꺼내 `" + src(node.target) + "`에 넣어요. 더 꺼낼 값이 없으면 반복이 끝나요."
+        return "`" + src(node.iter) + "`에서 다음 값을 꺼내 `" + _bare(node.target) + "`에 넣어요. 더 꺼낼 값이 없으면 반복이 끝나요."
     if isinstance(node, (ast.Assign, ast.AugAssign)):
-        target = src(node.targets[0] if isinstance(node, ast.Assign) else node.target)
-        value_node = node.value if isinstance(node, ast.Assign) else ast.BinOp(
-            ast.parse(target, mode="eval").body, node.op, node.value)
+        target = _bare(node.targets[0] if isinstance(node, ast.Assign) else node.target)
+        value_node = node.value if isinstance(node, ast.Assign) else ast.fix_missing_locations(ast.BinOp(
+            ast.parse(target, mode="eval").body, node.op, node.value))
         got = _peek(value_node, frame)
         if got:
             filled, value = got
@@ -1552,10 +1560,12 @@ def _narrate(node, frame):
             if _show(value) != chain[-1]:
                 chain.append(_show(value))
             if isinstance(value_node, ast.Name):
-                return "`" + shown + "`에 든 값 `" + _show(value) + "`을 `" + target + "`에도 넣어요."
+                return "`" + shown + "`에 든 값(`" + _show(value) + "`)을 `" + target + "`에도 넣어요."
             return "`" + target + "`에 `" + " → ".join(chain) + "` 값을 넣어요."
         if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "input" for n in ast.walk(node.value)):
             return "입력을 받아서 `" + target + "`에 넣어요."
+        if isinstance(node.value, ast.Call) and src(node.value.func) == "open":
+            return "파일을 열어서 `" + target + "`에 넣어요. 앞으로 `" + target + "` 이름으로 이 파일을 다뤄요."
         return "오른쪽을 실행한 결과를 `" + target + "`에 넣어요."
     if isinstance(node, ast.FunctionDef):
         return "`" + node.name + "` 함수를 만들어 두기만 해요. 안쪽 줄은 부를 때 실행돼요."
@@ -1568,8 +1578,18 @@ def _narrate(node, frame):
         return "반복을 바로 끝내고 밖으로 나가요."
     if isinstance(node, ast.Continue):
         return "아래 줄은 건너뛰고 다음 반복으로 넘어가요."
-    if isinstance(node, ast.Global):
+    if isinstance(node, (ast.Global, ast.Nonlocal)):
         return "`" + ", ".join(node.names) + "` 이름은 함수 바깥 변수를 가리킨다고 알려요."
+    if isinstance(node, ast.Pass):
+        return "아무 일도 하지 않고 넘어가요."
+    if isinstance(node, ast.Raise):
+        return "일부러 에러를 내요."
+    if isinstance(node, ast.With):
+        return "`" + src(node.items[0].context_expr) + "` 준비를 하고 안쪽 줄을 실행해요. 안쪽이 끝나면 저절로 정리(파일이면 닫기)해요."
+    if isinstance(node, ast.Delete):
+        return "`" + ", ".join(src(t) for t in node.targets) + "` 지워요."
+    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Yield):
+        return "값을 하나 내주고 잠깐 멈춰요. 다음 값을 달라고 하면 여기서부터 이어서 해요."
     if isinstance(node, ast.Try):
         return "에러가 나는지 지켜보면서 안쪽 줄을 실행해요."
     if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -1578,8 +1598,60 @@ def _narrate(node, frame):
         call = node.value
         if isinstance(call.func, ast.Name) and call.func.id == "print":
             return "화면에 결과를 내보내요."
+        if isinstance(call.func, ast.Attribute) and call.func.attr == "write":
+            return "`" + src(call.func.value) + "` 파일에 글을 써요. 화면에는 안 나와요."
+        if isinstance(call.func, ast.Attribute) and call.func.attr == "close":
+            return "`" + src(call.func.value) + "` 파일을 닫아요. 쓴 내용이 이때 확실히 저장돼요."
         return "`" + src(call.func) + "()` 함수를 불러서 실행해요."
     return "이 줄을 실행해요."
+
+
+def _tell_result(steps, meta, output):
+    """뒷장면을 보고 나서야 알 수 있는 것을 설명에 채운다: 이번에 꺼낸 값, 화면에 나온 글, 불려 간 함수."""
+    for i, (node, frame) in enumerate(meta):
+        step = steps[i]
+        after = i + 1
+        while after < len(meta) and meta[after][1] is not frame:
+            after += 1                                 # 같은 함수 안에서 다음에 실행한 장면
+        later = steps[after] if after < len(meta) else steps[-1] if steps[-1].get("end") and not step["fn"] else None
+        broke = bool(later and later.get("end") and later["line"])          # 이 줄에서 에러로 멈췄다
+        if broke:
+            continue
+        called = i + 1 < len(meta) and meta[i + 1][1].f_back is frame and meta[i + 1][1] is not frame
+        fn = steps[i + 1]["fn"] if called else ""
+        if isinstance(node, ast.For):
+            took = later and after < len(meta) and any(meta[after][0] is n for n in ast.walk(ast.Module(node.body, [])))
+            if took and not called:
+                got = [later["vars"].get(n.id) for n in ast.walk(node.target) if isinstance(n, ast.Name)]
+                if got and None not in got:
+                    step["say"] = "`%s`에서 `%s` 값을 꺼내 `%s`에 넣어요." % (ast.unparse(node.iter), ", ".join(got), _bare(node.target))
+            elif not called and not (after < len(meta) and meta[after][0] is node):
+                step["say"] = "`%s`에서 더 꺼낼 값이 없어서 반복이 끝나요." % ast.unparse(node.iter)
+        elif called and isinstance(node, (ast.If, ast.While)):
+            step["say"] = "조건을 알아보려고 `%s()` 함수 안으로 들어가요." % fn
+        elif called and isinstance(node, (ast.Assign, ast.AugAssign, ast.Expr, ast.Return)):
+            rest = "결과를 `" + _bare(node.targets[0] if isinstance(node, ast.Assign) else node.target) + "`에 넣어요." \
+                if isinstance(node, (ast.Assign, ast.AugAssign)) else \
+                "그 결과로 이 줄을 마저 해요." if isinstance(node, ast.Return) or ast.unparse(node).startswith("print(") else "여기로 돌아와요."
+            step["say"] = ("새 객체를 만들러 " if fn == "__init__" else "") + "`%s()` 함수 안으로 들어가요. 끝나면 %s" % (fn, rest)
+        elif isinstance(node, ast.Assign) and step["say"].startswith("오른쪽을") and later:
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id in later["vars"]:
+                step["say"] = "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id])
+        elif isinstance(node, ast.With) and any(n is node and f is frame for n, f in meta[:i]):
+            step["say"] = "안쪽 줄이 끝나서 정리해요. 파일이면 여기서 저절로 닫혀요."
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) \
+                and node.value.func.attr != "close" and later:
+            owner = ast.unparse(node.value.func.value)
+            if owner in later["vars"] and later["vars"][owner] != step["vars"].get(owner):
+                step["say"] = "`%s` 이 줄이 끝나면 `%s`에는 `%s` 값이 들어 있어요." % (ast.unparse(node), owner, later["vars"][owner])
+        elif isinstance(node, ast.Expr) and step["say"].startswith("화면에"):
+            upto = steps[i + 1]["out"] if i + 1 < len(steps) else step["out"]
+            text = output[step["out"]:upto]
+            if text == "\n":
+                step["say"] = "화면에서 줄을 바꿔요."
+            elif text.strip() and "\n" not in text.rstrip("\n") and len(text) <= 60:
+                step["say"] = "화면에 이렇게 나와요: `" + text.rstrip("\n") + "`" + ("" if text.endswith("\n") else " (줄은 바꾸지 않아요)")
 
 
 def trace_code(src, inputs=None, files=None):
@@ -1591,11 +1663,13 @@ def trace_code(src, inputs=None, files=None):
         return {"ok": False, "steps": [], "error": err, "explain": explain_error(err), "output": ""}
     by_line = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.stmt):
+        if isinstance(node, (ast.stmt, ast.ExceptHandler)):
             by_line.setdefault(node.lineno, node)
-        elif isinstance(node, ast.ExceptHandler):
-            by_line.setdefault(node.lineno, node)
-    steps, state = [], {"full": False, "scope": None}
+    for node in ast.walk(tree):      # 여러 줄에 걸친 한 문장은 첫 줄로 모은다
+        if isinstance(node, ast.stmt) and not hasattr(node, "body"):
+            for n in range(node.lineno + 1, node.end_lineno + 1):
+                by_line.setdefault(n, node)
+    steps, meta, state = [], [], {"full": False, "scope": None}
 
     def watch(frame, printed):
         if len(steps) >= TRACE_LIMIT:
@@ -1612,7 +1686,15 @@ def trace_code(src, inputs=None, files=None):
             say = "에러가 났어요! 이 except가 잡을 수 있는 에러인지 봐요."
         else:
             say = _narrate(node, frame) if node else "이 줄을 실행해요."
-        steps.append({"line": frame.f_lineno, "fn": fn if inside else "", "vars": _visible(frame.f_locals) if inside else _visible(frame.f_globals),
+        line = node.lineno if node else frame.f_lineno
+        shown = _visible(frame.f_locals)
+        mine = next((k for k in range(len(meta) - 1, -1, -1) if meta[k][1] is frame), None)
+        if mine is not None and node and meta[mine][0] is node and not hasattr(node, "body") \
+                and (any(isinstance(n, ast.comprehension) for n in ast.walk(node))
+                     or steps[mine]["vars"] == shown and steps[mine]["out"] == printed):
+            return            # 같은 문장이 아직 안 끝났다 (리스트 안 반복, 여러 줄에 걸친 문장)
+        meta.append((node, frame))
+        steps.append({"line": line, "fn": fn if inside else "", "vars": shown,
                       "outer": _visible(frame.f_globals) if inside else {}, "out": printed, "say": say})
         state["scope"] = frame.f_globals
 
@@ -1624,6 +1706,7 @@ def trace_code(src, inputs=None, files=None):
                       "say": "여기서 에러가 나서 멈췄어요." if r["error"] else
                       "장면이 너무 많아서 중간은 건너뛰었어요. 이건 다 끝난 뒤의 모습이에요." if state["full"] else
                       "모든 줄을 실행했어요. 끝!"})
+    _tell_result(steps, meta, out)
     return {"ok": r["ok"], "steps": steps, "output": out, "error": r["error"],
             "explain": explain_error(r["error"]), "cut": state["full"] and not r["ok"]}
 

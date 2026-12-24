@@ -48,7 +48,7 @@ function glossHTML(html) {
       else if (/^<\/(code|button|a)>/i.test(part)) skip--;
       return part;
     }
-    if (skip) return part;
+    if (skip || part[0] === "▶") return part; // 버튼 이름에는 밑줄을 긋지 않는다
     return part.replace(GLOSS_RE, (w) => {
       if (used.has(w)) return w;
       used.add(w);

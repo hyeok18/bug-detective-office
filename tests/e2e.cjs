@@ -82,10 +82,10 @@ test("새로고침해도 고치던 코드가 남는다", async (page) => {
   await page.click("#btn-run");
   await page.evaluate(() => pickLine(state.cur.c.culprits[0]));
   await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
-  await page.fill("#editor", "# 고치는 중\n");
+  await page.fill("#editor", "# 고치는 중");
   await page.reload();
   await page.waitForSelector("#editor-wrap:not(.hidden)");
-  assert.equal(await page.inputValue("#editor"), "# 고치는 중\n");
+  assert.equal(await page.inputValue("#editor"), "# 고치는 중");
 });
 
 test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
@@ -120,11 +120,37 @@ test("결과 맞히기: 모든 문제의 정답이 정답으로, 가까운 오�
   await page.click("#pr-next");
 });
 
+test("모의시험: 새로고침해도 이어지고, 점수와 틀린 문제가 맞다", async (page) => {
+  await page.click('.menu [data-nav="predict"]');
+  await page.selectOption("#ex-upto", { label: "반복문 (while)까지" });
+  await page.click('[data-ex="start"]');
+  const concepts = await page.evaluate(() => exam.cur.keys.map((k) => state.course.indexOf(quizOf(k).concept)));
+  assert.equal(concepts.length, 10);
+  assert.ok(Math.max(...concepts) <= await page.evaluate(() => state.course.indexOf("반복문 (while)")));
+  for (let i = 0; i < 10; i++) {
+    const q = await page.evaluate(() => { const x = quizOf(exam.cur.keys[exam.cur.at]); return { out: x.output, err: !!x.error }; });
+    if (i !== 3) { await page.fill("#ex-answer", q.out); if (q.err) await page.check("#ex-error"); }
+    if (i === 5) { await page.reload(); await page.waitForSelector("#ex-answer"); assert.equal(await page.inputValue("#ex-answer"), q.out.replace(/\r/g, "")); }
+    await page.click('[data-ex="next"]');
+  }
+  assert.match(await page.textContent(".ex-score"), /^9 \/ 10/);
+  assert.equal(await page.locator(".ex-item.no").count(), 1);
+  await page.click('[data-ex="again"]');
+  assert.equal(await page.evaluate(() => exam.cur.keys.length), 1);
+});
+
+test("수사 일지를 그림으로 저장", async (page) => {
+  await page.click('.menu [data-nav="journal"]');
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click('[data-action="share-card"]')]);
+  assert.match(file.suggestedFilename(), /\.png$/);
+  assert.ok(fs.statSync(await file.path()).size > 50000);
+});
+
 test("내 코드로 사건 만들기, 링크로 보내기", async (page) => {
   await page.click('.menu [data-nav="maker"]');
   await page.fill("#maker-code", "x = 3\nprint(“안녕”)\n");
   await page.click('[data-action="fix-paste"]');
-  assert.equal(await page.inputValue("#maker-code"), 'x = 3\nprint("안녕")\n');
+  assert.equal(await page.inputValue("#maker-code"), 'x = 3\nprint("안녕")');
   await page.click('[data-action="maker-sample"]');
   await page.click('[data-action="make-cases"]');
   await page.waitForSelector(".share input", { timeout: 60000 });

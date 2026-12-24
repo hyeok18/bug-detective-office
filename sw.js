@@ -4,7 +4,7 @@
 // vendor/ 안의 파일을 바꾸면 VENDOR 이름을 올려야 새 파일이 전달된다.
 const VENDOR = "bdo-vendor-1";
 const SITE = "bdo-site-1";
-const FIRST = ["./", "style.css", "quack.js", "glossary.js", "highlight.js", "app.js", "cctv.js", "predict.js", "concepts.js", "class-extract.js",
+const FIRST = ["./", "style.css", "quack.js", "glossary.js", "highlight.js", "app.js", "cctv.js", "predict.js", "exam.js", "concepts.js", "class-extract.js",
   "class.js", "extras.js", "worker.js", "engine/detective.py", "assets/brown.png", "assets/brown-small.png",
   "data/programs.json", "data/engine.json", "data/quizzes.json"];
 

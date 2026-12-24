@@ -520,6 +520,7 @@ async function backupLoad(file) {
     for (const [k, v] of Object.entries(d.solved || {})) mine.solved[k] = Math.max(mine.solved[k] || 0, v);
     mine.quiz ||= {};
     for (const [k, v] of Object.entries(d.quiz || {})) if (!mine.quiz[k] || v.ok > mine.quiz[k].ok) mine.quiz[k] = v;
+    if (Array.isArray(d.exams) && d.exams.length > (mine.exams || []).length) mine.exams = d.exams;
     if (Array.isArray(d.history) && d.history.length > mine.history.length) mine.history = d.history;
     // 주차별 공부: 없는 주차는 그대로 넣고, 있는 주차는 없는 코드만 더한다.
     mine.weeks ||= [];

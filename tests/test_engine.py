@@ -11,10 +11,11 @@ import warnings
 
 warnings.simplefilter("ignore", ResourceWarning)      # 사건 코드가 일부러 파일을 안 닫을 때가 있다
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "engine"), str(ROOT / "data")]
+sys.path[:0] = [str(ROOT / "engine"), str(ROOT / "data"), str(ROOT / "tests")]
 import detective as d  # noqa: E402
 from programs import COURSE, PROGRAMS  # noqa: E402
 from quizzes import QUIZZES  # noqa: E402
+from samples import SAMPLES  # noqa: E402
 
 
 def load(path):
@@ -49,6 +50,20 @@ class Cases(unittest.TestCase):
                         continue      # 줄을 옮기거나 새로 넣어야 하는 사건
                     lines[c["culprits"][0] - 1] = c["original"]
                     self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], p["inputs"])["solved"])
+
+    def test_student_code(self):
+        """학생이 넣을 법한 지저분한 코드로도 풀 수 있는 사건이 나온다."""
+        for name, (code, inputs) in SAMPLES.items():
+            built = d.build_cases(code, inputs)
+            self.assertTrue(built["ok"], name)
+            for c in built["cases"]:
+                with self.subTest(name, kind=c["kind"], line=c["culprits"]):
+                    self.assertFalse(d.check_fix(c["code"], c["expected"], inputs)["solved"])
+                    if c["kind"] in ("global", "reset"):
+                        continue
+                    lines = c["code"].rstrip("\n").split("\n")
+                    lines[c["culprits"][0] - 1] = c["original"]
+                    self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], inputs)["solved"])
 
     def test_first_clue_matches_what_the_student_sees(self):
         """단서 1이 말하는 에러 문구가 실제 에러에 들어 있어야 한다."""
@@ -98,11 +113,23 @@ class Trace(unittest.TestCase):
 
     def test_peeking_never_changes_the_program(self):
         """CCTV로 봐도 실행 결과는 그대로여야 한다 (모든 기본 코드와 문제)."""
-        for item in PROGRAMS + QUIZZES:
+        samples = [{"code": code, "inputs": inputs} for code, inputs in SAMPLES.values()]
+        for item in PROGRAMS + QUIZZES + samples:
             plain = d.run_code(item["code"], item.get("inputs"))
             seen = d.trace_code(item["code"], item.get("inputs"))
             self.assertEqual(plain["output"], seen["output"], item["code"])
             self.assertEqual(plain["error"], seen["error"], item["code"])
+
+    def test_says_what_happens(self):
+        says = lambda code: [s["say"] for s in d.trace_code(code)["steps"]]
+        r = says("t = 0\nfor n in [5]:\n    t += n\nprint(t)\n")
+        self.assertIn("`5` 값을 꺼내", r[1])
+        self.assertIn("t + n → 0 + 5 → 5", r[2])
+        self.assertIn("더 꺼낼 값이 없어서", r[3])
+        self.assertIn("이렇게 나와요: `5`", r[4])
+        self.assertIn("`f()` 함수 안으로", says("def f():\n    return 1\nx = f()\n")[1])
+        self.assertIn("[1, 2]", says("a = [1]\na.append(2)\n")[1])
+        self.assertEqual(len(says("a = [n for n in range(9)]\n")), 2)      # 리스트 안 반복은 한 장면
 
     def test_long_run_is_cut(self):
         r = d.trace_code("n = 0\nwhile n < 5000:\n    n += 1\n")
