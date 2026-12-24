@@ -473,6 +473,12 @@ test("편집기: 자동 들여쓰기를 써도 되돌리기가 된다", async (p
   assert.equal(await page.evaluate(() => String(getSelection()).length), 26);
   for (let i = 0; i < 20; i++) await page.keyboard.press("Control+z");
   assert.equal(await text(), "");
+  await page.keyboard.type('print("a₩nb", "₩3000", “끝”)'); // 한글 자판의 ₩와 휴대폰의 둥근 따옴표
+  assert.equal(await text(), 'print("a\\nb", "₩3000", "끝")');
+  await ta.fill('print("a₩tb")');
+  assert.match(await page.textContent("#maker-warn"), /₩n/);
+  await page.click('[data-action="fix-paste"]');
+  assert.equal(await text(), 'print("a\\tb")');
 });
 
 test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이 돌아오면 그대로 이어진다", async (page, ctx) => {

@@ -818,6 +818,7 @@ const SUSPICIOUS = [
   { re: /）/g, to: ")", what: "한글 자판 괄호(）)" },
   { re: /＝/g, to: "=", what: "한글 자판 등호(＝)" },
   { re: /＋/g, to: "+", what: "한글 자판 더하기(＋)" },
+  { re: /[₩￦](?=[nt])/g, to: "\\", what: "역슬래시 대신 들어간 원화 기호(₩n)" },
   { re: /^[ ]*[!%].*$/gm, to: "", what: "코랩 전용 명령(!pip, %matplotlib 같은 줄)" },
   { re: /\t/g, to: "    ", what: "탭 문자(스페이스 4칸으로 바꿈)" },
 ];
@@ -1011,7 +1012,7 @@ function setEditor(ta, code) {
 }
 
 // 휴대폰 자판에서 찾기 어려운 기호를 한 번에 넣는 줄
-const SYMBOLS = ["들여쓰기", "내어쓰기", ":", "(", ")", "[", "]", "\"", "'", "=", "+", "-", "*", "/", "%", "<", ">", ",", ".", "_", "{", "}", "#"];
+const SYMBOLS = ["들여쓰기", "내어쓰기", ":", "(", ")", "[", "]", "\"", "'", "=", "+", "-", "*", "/", "%", "<", ">", ",", ".", "_", "{", "}", "#", "\\"];
 // from~to 사이를 text로 바꾼다. 브라우저의 입력 명령을 써야 되돌리기(Ctrl+Z)가 끊기지 않는다.
 function typeAt(ta, text, from, to) {
   if (from === to && !text) return;
@@ -1055,6 +1056,12 @@ function bindEditor(ta, gutter) {
   ta.addEventListener("input", () => syncGutter(ta, gutter));
   // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다. 직접 친 따옴표는 파이썬이 읽는 곧은 따옴표로 넣는다.
   ta.addEventListener("beforeinput", (e) => {
+    // 맥과 아이폰의 한글 자판은 역슬래시 자리에 ₩를 넣는다. ₩n, ₩t는 \n, \t로 바꾼다.
+    if (e.inputType === "insertText" && /^[nt]$/.test(e.data || "") && /[₩￦]$/.test(ta.value.slice(0, ta.selectionStart))) {
+      e.preventDefault();
+      typeAt(ta, "\\" + e.data, ta.selectionStart - 1, ta.selectionEnd);
+      return;
+    }
     if (e.inputType !== "insertText" || !/^[\u2018\u2019\u201c\u201d]$/.test(e.data || "")) return;
     e.preventDefault();
     typeAt(ta, /[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd);

@@ -165,7 +165,7 @@
             <div id="editor-wrap" class="hidden">
               <div class="editor">
                 <pre class="gutter" id="editor-gutter"></pre>
-                <textarea id="editor" aria-label="고칠 코드" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+                <textarea id="editor" aria-label="고칠 코드" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"></textarea>
               </div>
               <div class="editor-actions">
                 <button class="btn primary" data-action="check-fix">▶ 고친 코드 실행하기</button>
@@ -202,7 +202,7 @@
         </div>
         <div>
           <label class="label" for="pr-answer">화면에 나올 결과</label>
-          <textarea id="pr-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
+          <textarea id="pr-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
           <label class="pr-err"><input type="checkbox" id="pr-error"> <span>여기까지 나온 뒤에 <b>에러</b>가 나서 멈춰요</span></label>
           <div class="editor-actions" id="pr-check">
             <button class="btn primary" data-pr="check">답 맞춰 보기</button>
@@ -255,7 +255,7 @@
           <label class="label" for="maker-code">정상 코드</label>
           <div class="editor tall">
             <pre class="gutter" id="maker-gutter"></pre>
-            <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
+            <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
           </div>
           <div id="maker-warn" class="warn hidden"></div>
           <label class="label" for="maker-inputs">예시 입력 (input()이 있을 때만, 한 줄에 하나씩)</label>
@@ -325,7 +325,7 @@
           <span>아무 키나 마구 쳐 보세요 · <b>help</b> 입력 · <a href="#home" data-nav="home">[ESC] 나가기</a></span>
         </div>
         <div class="hack-out" id="hack-out"></div>
-        <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="명령어 입력"></label>
+        <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="명령어 입력"></label>
       </div>
       <img class="hack-duck duck" id="hack-duck" src="assets/brown.webp" alt="브라운">
       <div class="hack-alert" id="hack-alert"></div>

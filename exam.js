@@ -62,7 +62,7 @@ function renderExamQuestion() {
     <div class="ex-bar" aria-hidden="true">${e.keys.map((_, i) => `<i class="${i < e.at ? "on" : i === e.at ? "now" : ""}"></i>`).join("")}</div>
     <div class="pr-grid"><div><div class="case-tags"><span class="tag">${esc(q.concept)}</span></div><div class="code-view">${codeHTML(q.code)}</div></div>
     <div><label class="label" for="ex-answer">화면에 나올 결과</label>
-      <textarea id="ex-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="모르면 비워 두고 넘어가요">${esc(draft.text)}</textarea>
+      <textarea id="ex-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="모르면 비워 두고 넘어가요">${esc(draft.text)}</textarea>
       <label class="pr-err"><input type="checkbox" id="ex-error"${draft.error ? " checked" : ""}> <span>여기까지 나온 뒤에 <b>에러</b>가 나서 멈춰요</span></label>
       <div class="editor-actions"><button class="btn primary" data-ex="next">${e.at + 1 === n ? "답안 내기" : "다음 문제"}</button>
         ${e.at ? '<button class="btn ghost" data-ex="prev">이전 문제</button>' : ""}</div></div></div>`;

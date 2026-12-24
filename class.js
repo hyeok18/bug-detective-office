@@ -101,7 +101,7 @@ function reviewSnippet(m, s, fi, si) {
       <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
     ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진"><p class="note">사진에서 읽은 코드예요. <b>i와 1, s와 5, O와 0</b>은 헷갈려 읽을 때가 있으니 사진과 한 번 비교해 주세요.</p>` : ""}
     ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
-    <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="찾은 코드">${esc(s.draft?.code ?? (s.ok ? s.code : s.raw))}</textarea>
+    <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="찾은 코드">${esc(s.draft?.code ?? (s.ok ? s.code : s.raw))}</textarea>
     ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc(s.draft?.inputs ?? (s.inputs || []).join("\n"))}</textarea>` : ""}
     <button class="btn small" data-action="class-recheck" data-id="${id}">다시 확인</button>
   </details>`;
@@ -242,7 +242,7 @@ function renderWeek(w) {
     <section class="wk" id="wk-run">${head("수업 코드 실행해 보기", w.ran.length > 0)}
       ${w.snippets.length ? `<p class="sub">그대로 실행해 보고, 숫자나 글자를 하나 바꿔서 결과가 어떻게 달라지는지 봐요.</p>
       <div class="snip-tabs">${w.snippets.map((s, i) => `<button class="btn small" data-action="class-load" data-i="${i}">${esc(s.title)}${s.where ? ` (${esc(s.where)})` : ""}${w.ran.includes(i) ? " ✓" : ""}</button>`).join("")}</div>` : '<p class="muted">이 자료에는 실행할 코드가 없어요. 위 개념의 예시를 실행해 보세요.</p>'}
-      <div class="editor"><pre class="gutter" id="class-gutter"></pre><textarea id="class-code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="실행할 코드"></textarea></div>
+      <div class="editor"><pre class="gutter" id="class-gutter"></pre><textarea id="class-code" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="실행할 코드"></textarea></div>
       <div id="class-in-wrap"><label class="label" for="class-in">입력할 값 (input()이 물어볼 때마다 위에서부터 하나씩)</label><textarea id="class-in" class="small-area" spellcheck="false"></textarea></div>
       <div class="editor-actions"><button class="btn primary" data-action="class-run">▶ 실행해 보기</button>
         <button class="btn" data-action="class-cctv">CCTV로 한 줄씩 보기</button></div>
