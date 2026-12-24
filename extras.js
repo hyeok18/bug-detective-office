@@ -499,12 +499,24 @@ function backupSave() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   $("#backup-msg").textContent = `백업 파일을 저장했어요. (만든 사건 ${store.data.myPrograms.length}개)`;
 }
+// 남이 고친 백업 파일이 섞여도 화면이 깨지지 않게, 숫자가 있어야 할 자리는 숫자로 맞춘다.
+function numbersOnly(d) {
+  const num = (o, keys) => { for (const k of keys) o[k] = Number(o[k]) || 0; };
+  const each = (o, keys) => Object.values(o || {}).forEach((v) => v && typeof v === "object" && num(v, keys));
+  each(d.stats, ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]);
+  each(d.quiz, ["ok", "no"]);
+  each(d.errorsMet, ["count"]);
+  each(d.exams, ["t", "ok", "n", "sec"]);
+  each(d.weeks, ["week", "reviewed"]);
+  if (d.solved) num(d.solved, Object.keys(d.solved));
+}
 async function backupLoad(file) {
   const msg = $("#backup-msg");
   try {
     const payload = JSON.parse(await file.text());
     const d = payload && payload.app === "bug-detective-office" ? payload.data : null;
     if (!d || typeof d !== "object") throw new Error("형식");
+    numbersOnly(d);
     const mine = store.data;
     // 합치기: 만든 사건은 이름+코드가 같으면 하나만, 통계는 더 많이 푼 쪽을 남긴다.
     const seen = new Set(mine.myPrograms.map((p) => p.title + "\u0000" + p.code));
