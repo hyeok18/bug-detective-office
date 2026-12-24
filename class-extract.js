@@ -158,6 +158,12 @@ function loadPdfjs() {
 }
 const vendorURL = (p) => new URL("vendor/" + p, document.baseURI).href;
 
+function isAside(before, parts) {
+  const bone = skeleton(before).replace(/""/g, "");
+  if (/["']/.test(bone) || bracketDepth(bone) > 0 || before.includes("#")) return false;
+  const rest = parts.map((g) => (g.space ? " " : g.text)).join("");
+  return !rest.startsWith("#") && HANGUL.test(skeleton(rest)) && lineKind(rest) === "text";
+}
 // 글자 조각들을 줄로 묶고, 멀리 떨어진 것은 다른 글상자로 나눈다.
 function pdfLines(items) {
   const glyphs = items.filter((it) => it.str && Math.abs(it.transform[1]) < 0.01).map((it) => {
@@ -181,7 +187,9 @@ function pdfLines(items) {
       if (g.space) { spaced = true; continue; }
       const gap = s ? g.x - s.end : 0;
       const label = s && /^(\d{1,3}|>>>|\.\.\.|(In ?)?\[ ?\d{1,3} ?\]:?)$/.test(s.text.trim()); // 줄 번호나 >>> 뒤는 멀어도 한 줄
-      if (s && gap < g.size * (label ? 12 : 2.5)) {
+      // 코드 바로 옆 칸의 설명글: 글머리표·화살표로 시작하거나, 코드가 끝난 뒤 멀찍이 나오는 한글 문장
+      const aside = s && !label && gap > g.size * 1.1 && (/^[•▪■□▶▷○●◦‣◆➢✓✔←→⇐⇒]/.test(g.text) || isAside(s.text, r.parts.slice(r.parts.indexOf(g))));
+      if (s && !aside && gap < g.size * (label ? 12 : 2.5)) {
         if (label) s.bodyX = g.x;
         s.text += ((spaced && gap > g.size * 0.12 || gap > g.size * 0.6) && !/\s$/.test(s.text) ? " " : "") + g.text;
         s.end = Math.max(s.end, g.end);
@@ -643,6 +651,69 @@ function fixOcrNames(rows) {
   });
 }
 
+// 코드 옆에 설명이 나란히 놓인 두 칸 화면이면, 두 칸 사이의 빈 세로띠가 어디인지 찾는다. (unit: 글자 하나의 폭)
+function columnCut(cv, unit) {
+  const k = Math.min(1, 10 / unit), w = Math.round(cv.width * k), h = Math.round(cv.height * k), u = unit * k;
+  const small = document.createElement("canvas"); small.width = w; small.height = h;
+  const ctx = small.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high"; ctx.drawImage(cv, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data, ink = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0, from = 0; x <= w; x++) { // 길게 이어진 점은 테두리라서 뺀다
+    if (x < w && d[(y * w + x) * 4] < 195) continue;
+    if (x - from < u * 6) ink.fill(1, y * w + from, y * w + x);
+    from = x + 1;
+  }
+  const col = new Uint32Array(w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) col[x] += ink[y * w + x];
+  // x0~x1 사이에 글줄이 몇 개 있는지
+  const linesIn = (x0, x1) => {
+    let n = 0, run = 0;
+    for (let y = 0; y <= h; y++) {
+      let c = 0;
+      if (y < h) for (let x = x0; x < x1; x++) c += ink[y * w + x];
+      if (c > 1) run++; else { if (run >= u * 0.8) n++; run = 0; }
+    }
+    return n;
+  };
+  let best = null;
+  for (let x = 0, from = 0; x <= w; x++) {
+    if (x < w && col[x] <= u * 1.5) continue; // 제목 한 줄쯤은 띠를 가로질러도 된다
+    if (from > w * 0.12 && x < w * 0.92 && x - from >= u * 2.2 && (!best || x - from > best.x - best.from) && linesIn(0, from) >= 3 && linesIn(x, w) >= 3) best = { from, x };
+    from = x + 1;
+  }
+  if (!best) return 0;
+  // 띠 안에서도 가장 길게 비어 있는 곳의 가운데를 자른다 (글머리표나 홀로 긴 줄을 자르지 않게)
+  const low = Math.min(...col.subarray(best.from, best.x));
+  let mid = best.x, long = 0;
+  for (let x = best.from, from = x; x <= best.x; x++) {
+    if (x < best.x && col[x] <= low) continue;
+    if (x - from > long) { long = x - from; mid = (x + from) / 2; }
+    from = x + 1;
+  }
+  // 띠를 가로질러 이어지는 줄이 있으면 한 덩어리 코드다. 맨 위 제목만 봐준다.
+  const cutX = Math.round(mid), rowsWithInk = [];
+  for (let y = 0; y < h; y++) if (ink.subarray(y * w, y * w + w).some(Boolean)) rowsWithInk.push(y);
+  // 첫 글줄(제목)이 끝나는 높이. 제목은 큰 글씨일 수 있다.
+  let top = rowsWithInk[0];
+  while (rowsWithInk.includes(top + 1) && top - rowsWithInk[0] < u * 6) top++;
+  for (let y = 0, run = 0; y <= h; y++) {
+    let l = cutX, r = cutX;
+    // 한 글줄 높이만큼 겹쳐 본다: 글자 획은 줄마다 끊겨 있다
+    const has = (x) => { for (let k = 0; k < u * 1.4 && y + k < h; k++) if (ink[(y + k) * w + x]) return true; return false; };
+    if (y < h) { while (l > 0 && cutX - l < u * 3 && !has(l)) l--; while (r < w - 1 && r - cutX < u * 3 && !has(r)) r++; }
+    run = y < h && r - l < u * 1.6 ? run + 1 : 0;
+    if (run > u * 0.8 && y > top) return 0;
+  }
+  return Math.round(mid / k);
+}
+function cropColumn(cv, x0, x1) {
+  const out = document.createElement("canvas"), pad = 20; out.width = x1 - x0 + pad * 2; out.height = cv.height;
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(cv, x0, 0, x1 - x0, cv.height, pad, 0, x1 - x0, cv.height);
+  return out;
+}
+
 async function ocrLines(source) {
   const { eng, kor } = await loadOcr();
   const read = async (cv) => ocrRows((await eng.recognize(cv, {}, { blocks: true })).data);
@@ -650,9 +721,16 @@ async function ocrLines(source) {
   // 글자 폭이 19픽셀쯤일 때 가장 잘 읽는다. 많이 다르면 크기를 맞춰 한 번 더 읽는다.
   const units = rows.map((r) => r.unit).sort((a, b) => a - b), mid = units[units.length >> 1];
   if (mid && (mid < 13 || mid > 30)) { cv = await prepareImage(source, 19 / mid); rows = await read(cv); }
-  const krows = ocrRows((await kor.recognize(cv, {}, { blocks: true })).data);
-  return fixOcrNames(rows.map((l) => {
-    const m = (l.y0 + l.y1) / 2, k = krows.find((r) => r.y0 < m && r.y1 > m);
-    return { ...l, text: fixOcrCode(mergeOcrText(fixOcrLine(l.text), k?.text, l.syms, k?.syms), k?.text).trim() };
-  }));
+  const lines = async (cv, rows) => {
+    const krows = ocrRows((await kor.recognize(cv, {}, { blocks: true })).data);
+    return rows.map((l) => {
+      const m = (l.y0 + l.y1) / 2, k = krows.find((r) => r.y0 < m && r.y1 > m);
+      return { ...l, text: fixOcrCode(mergeOcrText(fixOcrLine(l.text), k?.text, l.syms, k?.syms), k?.text).trim() };
+    });
+  };
+  const cut = mid ? columnCut(cv, mid) : 0;
+  if (!cut) return fixOcrNames(await lines(cv, rows));
+  const left = cropColumn(cv, 0, cut), right = cropColumn(cv, cut, cv.width);
+  const a = await lines(left, await read(left)), b = await lines(right, await read(right));
+  return fixOcrNames([...a, ...b.map((l) => ({ ...l, block: l.block + 1000 }))]);
 }
