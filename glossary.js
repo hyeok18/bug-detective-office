@@ -2,6 +2,10 @@
 // 설명 글 속 코딩 낱말에 점선 밑줄을 긋고, 누르면 쉬운 뜻을 보여 준다.
 "use strict";
 
+// 2022년 3월 전의 아이폰(iOS 15.3 이하)에는 없는 기능
+if (!Array.prototype.findLastIndex) Object.defineProperty(Array.prototype, "findLastIndex", {
+  configurable: true, writable: true, value(test) { let i = this.length; while (i-- && !test(this[i], i, this)); return i; } });
+
 // 쿠키를 모두 막은 브라우저에서는 저장 공간을 만지기만 해도 에러가 난다. 그래도 사이트는 되어야 한다.
 const keep = {
   get(key, where = "localStorage") { try { return window[where].getItem(key); } catch { return null; } },

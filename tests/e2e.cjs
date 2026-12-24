@@ -499,6 +499,11 @@ test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이
   await page.click('[data-action="check-fix"]');
   await page.waitForFunction(() => /인터넷 연결/.test($("#brown-say").textContent), null, { timeout: 60000 });
   await ctx.unroute("**/detective.py");
+  // 파일은 받았는데 브라우저가 못 읽으면 인터넷 탓을 하지 않는다
+  await ctx.route("**/worker.js", (r) => r.fulfill({ contentType: "text/javascript", body: 'postMessage({ type: "fatal", message: "CompileError: unknown opcode" })' }));
+  assert.match(await page.evaluate(() => engine.call({ action: "kinds" }).catch((e) => whyStopped(e, "코드 탓"))), /오래돼서/);
+  assert.match(await page.textContent("#engine-status"), /업데이트.*CompileError/);
+  await ctx.unroute("**/worker.js");
   await page.click('[data-action="check-fix"]');
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
   // 파이썬 자체가 쓰러지는 코드 뒤에도 깨끗하게 다시 켜진다

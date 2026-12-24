@@ -8,7 +8,7 @@ let apiFn = null;
 // 파이썬을 다 켠 뒤에는 그런 기능을 일꾼에게서 없앤다.
 function lockDown() {
   for (const name of ["caches", "indexedDB", "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "BroadcastChannel", "Worker", "importScripts"]) {
-    for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.hasOwn(o, name)) Object.defineProperty(o, name, { value: undefined });
+    for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.prototype.hasOwnProperty.call(o, name)) Object.defineProperty(o, name, { value: undefined });
   }
 }
 

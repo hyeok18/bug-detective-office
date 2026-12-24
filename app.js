@@ -44,22 +44,26 @@ function b64decode(b64) {
 // ------------------------------------------------------------------
 // 1. 파이썬 엔진 (Web Worker)
 // ------------------------------------------------------------------
+const OLD_BROWSER = "이 브라우저는 오래돼서 파이썬을 켤 수 없어요. 휴대폰이나 브라우저를 업데이트하거나, 최신 크롬·사파리·엣지에서 열어 주세요.";
 const engine = {
   worker: null, ready: null, seq: 0, pending: new Map(),
   start() {
     this.worker = new Worker("worker.js", { type: "module" });
     this.ready = new Promise((resolve, reject) => {
-      const fail = (text) => { // 다음에 부를 때 처음부터 다시 받아 본다
-        setStatus("err", text);
+      const fail = (text, why = "") => { // 다음에 부를 때 처음부터 다시 받아 본다
+        // 파일은 받았는데 브라우저가 못 읽는 경우: 인터넷 탓이 아니다
+        const old = /CompileError|LinkError|SyntaxError|is not a (function|constructor)|is not defined/.test(why) && !/network|fetch|HTTP/i.test(why);
+        if (old) text = OLD_BROWSER;
+        setStatus("err", text + " (" + why + ")");
         this.ready = null;
         this.worker.terminate();
-        reject(Object.assign(new Error("load"), { load: true }));
+        reject(Object.assign(new Error("load"), { load: true, old }));
       };
-      this.worker.onerror = (ev) => fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 최신 크롬이나 엣지에서 열어 주세요. (" + (ev.message || "worker error") + ")");
+      this.worker.onerror = (ev) => fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 최신 크롬이나 엣지에서 열어 주세요.", ev.message || "worker error");
       this.worker.onmessage = (ev) => {
         const m = ev.data;
         if (m.type === "ready") { resolve(); setStatus("ok"); }
-        else if (m.type === "fatal") fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 보세요. (" + m.message + ")");
+        else if (m.type === "fatal") fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 보세요.", m.message);
         else if (m.type === "result") {
           const p = this.pending.get(m.id);
           if (!p) return;
@@ -96,7 +100,7 @@ const engine = {
   },
 };
 // 실행이 안 된 까닭: 파이썬을 못 받았으면 그렇게 말하고, 아니면 코드 이야기를 한다
-const whyStopped = (e, text) => (e.load ? "파이썬을 아직 불러오지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." : text);
+const whyStopped = (e, text) => (e.old ? OLD_BROWSER : e.load ? "파이썬을 아직 불러오지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." : text);
 
 function setStatus(kind, text) {
   const el = $("#engine-status");
