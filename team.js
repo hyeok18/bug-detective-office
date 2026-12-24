@@ -139,8 +139,16 @@ function renderRank(text) {
 }
 
 async function copyText(text, done) {
-  try { await navigator.clipboard.writeText(text); toast(done); }
-  catch { prompt("아래 글을 길게 눌러 복사하세요.", text); }
+  try { await navigator.clipboard.writeText(text); toast(done); return; } catch { /* 앱 안의 브라우저는 막기도 한다 */ }
+  const back = document.activeElement, ta = document.createElement("textarea");
+  Object.assign(ta, { value: text, readOnly: true });
+  ta.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
+  document.body.append(ta);
+  ta.select();
+  const copied = document.execCommand("copy");
+  ta.remove();
+  back?.focus?.({ preventScroll: true });
+  if (copied) toast(done); else prompt("아래 글을 길게 눌러 복사하세요.", text);
 }
 
 document.addEventListener("click", (e) => {
