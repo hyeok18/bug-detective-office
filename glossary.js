@@ -2,6 +2,18 @@
 // 설명 글 속 코딩 낱말에 점선 밑줄을 긋고, 누르면 쉬운 뜻을 보여 준다.
 "use strict";
 
+// 2022년 3월 전의 아이폰(iOS 15.3 이하)에는 없는 기능
+if (!Array.prototype.findLastIndex) Object.defineProperty(Array.prototype, "findLastIndex", {
+  configurable: true, writable: true, value(test) { let i = this.length; while (i-- && !test(this[i], i, this)); return i; } });
+if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, "findLast", {
+  configurable: true, writable: true, value(test) { return this[this.findLastIndex(test)]; } });
+
+// 쿠키를 모두 막은 브라우저에서는 저장 공간을 만지기만 해도 에러가 난다. 그래도 사이트는 되어야 한다.
+const keep = {
+  get(key, where = "localStorage") { try { return window[where].getItem(key); } catch { return null; } },
+  set(key, value, where = "localStorage") { try { window[where].setItem(key, value); } catch { /* 이번에만 기억하지 못한다 */ } },
+};
+
 const GLOSSARY = {
   "에러": "파이썬이 코드를 읽거나 실행하다가 '이건 못 하겠어요' 하고 멈추면서 남기는 메시지예요.",
   "실행": "적어 둔 코드를 컴퓨터가 위에서부터 한 줄씩 진짜로 해 보는 거예요.",
@@ -52,7 +64,7 @@ function glossHTML(html) {
     return part.replace(GLOSS_RE, (w) => {
       if (used.has(w)) return w;
       used.add(w);
-      return `<button type="button" class="gl" data-gl="${w}">${w}</button>`;
+      return `<span role="button" tabindex="0" class="gl" data-gl="${w}">${w}</span>`; // button은 뒤의 조사("는")와 줄이 갈라진다
     });
   }).join("");
 }
@@ -66,7 +78,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
   glossAt = performance.now();
-  localStorage.setItem(GLOSS_SEEN_KEY, "1");
+  keep.set(GLOSS_SEEN_KEY, "1");
   document.body.classList.remove("gloss-new");
   pop.innerHTML = `<b>${g.dataset.gl}</b> · ${GLOSSARY[g.dataset.gl]}`;
   pop.classList.remove("hidden");
@@ -74,10 +86,13 @@ document.addEventListener("click", (e) => {
   pop.style.left = Math.max(10, Math.min(r.left, vw - pop.offsetWidth - 10)) + "px";
   pop.style.top = (r.bottom + pop.offsetHeight + 12 < innerHeight ? r.bottom + 8 : r.top - pop.offsetHeight - 8) + "px";
 }, true);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideGloss(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideGloss();
+  else if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("gl")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+}, true);
 window.addEventListener("scroll", () => { if (performance.now() - glossAt > 400) hideGloss(); }, { passive: true });
 window.addEventListener("hashchange", hideGloss);
-if (!localStorage.getItem(GLOSS_SEEN_KEY)) document.body.classList.add("gloss-new");
+if (!keep.get(GLOSS_SEEN_KEY)) document.body.classList.add("gloss-new");
 
 function renderTerms() {
   const row = ([w, d]) => `<div class="term"><b>${w}</b>${d}</div>`;

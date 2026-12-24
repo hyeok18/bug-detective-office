@@ -11,11 +11,14 @@
 import ast
 import builtins
 import contextlib
+import datetime
+import difflib
 import io
 import json
 import keyword
 import os
 import random
+import re
 import sys
 import tempfile
 import time
@@ -38,8 +41,88 @@ class _InputShortage(Exception):
     pass
 
 
-def run_code(src, inputs=None, files=None, watch=None):
+CLOCK_START = 1772409600    # 사건 속 시각: 2026년 3월 2일 0시 (UTC)
+
+
+@contextlib.contextmanager
+def _same_every_time(src, namespace):
+    """시각, 난수, id()처럼 실행할 때마다 달라지는 값을 붙잡아 둔다.
+
+    같은 코드는 언제 돌려도 같은 결과가 나와야 사건을 채점할 수 있다.
+    시계는 물어볼 때마다 아주 조금, sleep을 하면 그만큼 흐른다.
+    """
+    random.seed(7)
+    now = [float(CLOCK_START)]
+
+    def clock():
+        now[0] += 1 / 1024
+        return now[0]
+
+    def sleep(sec):
+        now[0] += sec
+
+    def moment(sec=None):
+        return real["gmtime"](clock() if sec is None else sec)
+
+    fake = dict.fromkeys(("time", "perf_counter", "monotonic", "process_time"), clock)
+    fake.update(sleep=sleep, localtime=moment, gmtime=moment,
+                time_ns=lambda: int(clock() * 10 ** 9),
+                ctime=lambda sec=None: time.asctime(moment(sec)),
+                strftime=lambda form, when=None: real["strftime"](form, when or moment()))
+    real = {name: getattr(time, name) for name in fake}
+    real_dates = datetime.datetime, datetime.date
+    if "datetime" in src:
+        utc = datetime.timezone.utc
+
+        class FixedDatetime(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                moment = cls.fromtimestamp(clock(), utc)
+                return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+            @classmethod
+            def today(cls):
+                return cls.now()
+
+            @classmethod
+            def utcnow(cls):
+                return cls.now()
+
+        class FixedDate(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 3, 2)
+
+        FixedDatetime.__name__, FixedDate.__name__ = "datetime.datetime", "datetime.date"
+        datetime.datetime, datetime.date = FixedDatetime, FixedDate
+    if "id(" in src:
+        seen = {}      # 진짜 id → (물건, 보여 줄 번호). 물건을 붙잡아 둬야 번호가 다시 쓰이지 않는다.
+        namespace["id"] = lambda thing: seen.setdefault(id(thing), (thing, 140000000000000 + 64 * len(seen)))[1]
+    for name, func in fake.items():
+        setattr(time, name, func)
+    try:
+        yield
+    finally:
+        for name, func in real.items():
+            setattr(time, name, func)
+        datetime.datetime, datetime.date = real_dates
+
+
+def _same_output(a, b):
+    """눈으로 봐서 같은 결과인지. 줄 끝의 빈칸과 맨 끝의 빈 줄은 보이지 않으니 따지지 않는다.
+
+    <__main__.Dog object at 0x7f…>의 주소도 실행할 때마다 달라서 비교하지 않는다.
+    """
+    def seen(text):
+        text = re.sub(r" at 0x[0-9a-fA-F]+", "", text)
+        return "\n".join(line.rstrip() for line in text.split("\n")).rstrip("\n")
+    return seen(a) == seen(b)
+
+
+def run_code(src, inputs=None, files=None, watch=None, live=False):
     """코드를 실행하고 출력과 에러 정보를 돌려준다.
+
+    live면 시계와 난수를 진짜로 쓴다 (채점하지 않고 그냥 실행해 볼 때).
 
     watch(frame, output_length)를 주면 사건 코드의 줄을 실행하기 직전마다 불러 준다.
     """
@@ -79,10 +162,8 @@ def run_code(src, inputs=None, files=None, watch=None):
                 watch(frame, out.tell())
         return tracer
 
-    # 같은 코드는 언제 돌려도 같은 결과가 나와야 사건을 채점할 수 있다.
-    random.seed(7)
-    old_sleep, time.sleep = time.sleep, lambda _sec: None
-    old_cwd = os.getcwd()
+    old_sleep, time.sleep = time.sleep, lambda _sec: None      # 기다리지 않고 바로 넘어간다
+    old_cwd, old_depth = os.getcwd(), sys.getrecursionlimit()
     workdir = tempfile.mkdtemp(prefix="case_")
     namespace = {"__name__": "__main__", "input": fake_input}
     try:
@@ -92,7 +173,8 @@ def run_code(src, inputs=None, files=None, watch=None):
                 f.write(content)
         sys.settrace(tracer)
         try:
-            with contextlib.redirect_stdout(out):
+            fixed = contextlib.nullcontext() if live else _same_every_time(src, namespace)
+            with contextlib.redirect_stdout(out), fixed:
                 exec(code, namespace)
         finally:
             sys.settrace(None)
@@ -108,41 +190,153 @@ def run_code(src, inputs=None, files=None, watch=None):
             "type": "InputShortage", "message": "input()에 넣을 예시 입력이 모자라요.",
             "line": None, "text": "예시 입력이 모자랍니다.",
         }
+    except SystemExit:
+        pass              # sys.exit()나 quit()로 스스로 끝낸 것은 에러가 아니다
     except BaseException as e:  # 사건 코드에서 난 에러
         result["ok"] = False
-        result["error"] = _runtime_error_info(e)
+        result["error"] = _runtime_error_info(e, src)
     finally:
         time.sleep = old_sleep
+        sys.setrecursionlimit(old_depth)
         os.chdir(old_cwd)
     result["output"] = out.getvalue()[:OUTPUT_LIMIT]
     return result
 
 
+def _syntax_repair(src, line, msg, hint=None):
+    """문법 에러가 난 줄을 한 군데만 고쳐 보고, 그 줄이 읽히면 무엇을 고치면 되는지 돌려준다.
+
+    답을 알려 주는 셈이라 사건에서는 쓰지 않는다 (explain_error의 spell).
+    """
+    lines = src.splitlines()
+    if not line or line > len(lines) or not re.match(r"invalid syntax|expected '(:|\(|else|except)|':' expected", msg):
+        return None
+    text = lines[line - 1]
+    quoted = [m.span() for m in re.finditer(r"'[^']*'|\"[^\"]*\"|#.*", text)]
+
+    def works(new):
+        try:
+            compile("\n".join(lines[:line - 1] + [new] + lines[line:]) + "\n", CASE_FILENAME, "exec")
+        except SyntaxError as e:
+            return (e.lineno or 0) > line
+        except ValueError:
+            return False
+        return True
+
+    if msg == "expected ':'" and works(re.sub(r"\s*(#.*)?$", ":", text, count=1)):
+        return None                                     # 콜론만 빠졌다. 원래 풀이가 이미 그렇게 말한다.
+    words = [m for m in re.finditer(r"(?<![\w.])[^\W\d]\w*", text) if not any(a <= m.start() < b for a, b in quoted)]
+    known = {*dir(builtins), *keyword.kwlist, *re.findall(r"[^\W\d]\w*", "\n".join(lines[:line - 1] + lines[line:]))}
+    for a, b in zip(words, words[1:]):                  # 낱말 가운데의 빈칸: p rint, tot al
+        both = a[0] + b[0]
+        if not text[a.end():b.start()].strip() and both in known and a[0] not in keyword.kwlist and works(text[:a.end()] + text[b.start():]):
+            return "%s 가운데에 빈칸이 있어요. 붙여 쓰세요. (%s)" % (text[a.start():b.end()], both)
+    for m in words:                                     # 파이썬 낱말의 오타: retrn, Def, eles
+        word = m[0]
+        if word in keyword.kwlist or word in dir(builtins):
+            continue
+        same = [k for k in keyword.kwlist if k.lower() == word.lower()]
+        for k in same or difflib.get_close_matches(word.lower(), [k for k in keyword.kwlist if k.islower()], 3, 0.75 if len(word) > 4 else 0.6):
+            if works(text[:m.start()] + k + text[m.end():]):
+                return "%s: 혹시 %s의 오타인가요? 철자와 대문자·소문자를 비교해 보세요." % (word, k)
+    for m in words:                                     # 붙여 쓴 낱말: iftotal, inrange
+        if m[0] in keyword.kwlist or m[0] in dir(builtins):
+            continue
+        for k in ("if", "elif", "while", "for", "in", "return", "def", "class", "import", "from", "and", "or", "not"):
+            if m[0].startswith(k) and works(text[:m.start() + len(k)] + " " + text[m.start() + len(k):]):
+                return "%s 다음을 한 칸 띄어 쓰세요. (%s %s)" % (k, k, m[0][len(k):])
+            if k in ("in", "and", "or") and m[0].endswith(k) and works(text[:m.end() - len(k)] + " " + text[m.end() - len(k):]):
+                return "%s 앞을 한 칸 띄어 쓰세요. (%s %s)" % (k, m[0][:-len(k)], k)
+    for m in re.finditer(r"([,:;=.+*/-])\1", text):     # 두 번 적은 기호
+        if not any(a <= m.start() < b for a, b in quoted) and works(text[:m.start()] + text[m.start() + 1:]):
+            return "%s 기호가 두 번 적혀 있어요. 하나를 지우세요." % m[1]
+    m = re.match(r"\s*([^\w\s'\"#@(\[{])", text)
+    if m and works(text[:m.start(1)] + text[m.end(1):]):
+        return "점(.) 앞에 이름이 없어요. 이름을 적거나 점을 지우세요." if m[1] == "." else "줄 맨 앞에 %s 기호가 잘못 들어갔어요. 지우세요." % m[1]
+    code = re.sub(r"'[^']*'|\"[^\"]*\"|#.*", "", text)
+    if code.count("(") == code.count(")") + 1:
+        m = re.search(r":\s*(#.*)?$", text)
+        if m and works(text[:m.start()] + ")" + text[m.start():]):
+            return "여는 괄호 (는 %d개인데 닫는 괄호 )는 %d개예요. 콜론(:) 앞에 하나를 더 닫으세요." % (code.count("("), code.count(")"))
+    m = re.match(r"\s*([^\W\d][\w.]*)\s+(?=[\w'\"\[{(-])", text)
+    if m and m[1] not in keyword.kwlist and not difflib.get_close_matches(m[1], dir(builtins), 1, 0.75) and works(text[:m.end()] + "= " + text[m.end():]):
+        return "%s 다음에 = 이 빠진 것 같아요." % m[1]
+    for m in re.finditer(r"(['\"])\s+(?=['\"\d\[])", text):
+        if works(text[:m.end(1)] + ": " + text[m.end():]):
+            return "딕셔너리의 키와 값 사이에 콜론(:)이 빠졌어요."
+    if re.match(r"\s*def\b[^(]*$", text):
+        return "함수를 만들 때는 이름 뒤에 괄호 ( )가 있어야 해요. (예: def add(a, b):)"
+    if hint:
+        return None                                     # 여기부터는 짐작이라, 이미 알아본 모양이 있으면 그 말을 믿는다
+    made = {*dir(builtins), *re.findall(r"(?:def|class)\s+(\w+)", src)}
+    m = re.search(r"([^\W\d]\w*)\s*(['\"].*?)\s*$", text)
+    if m and (m[1] in made or text[:m.start()].endswith(".")) and works(text[:m.end(1)] + "(" + m[2] + ")"):
+        return "함수를 부를 때는 괄호 ( )로 감싸야 해요. %s( ) 모양인지 보세요." % m[1]
+    for m in re.finditer(r"[^\w\s'\"#=+*/%<>,-]", text):  # 잘못 끼어든 기호 하나 (계산 기호는 값이 빠진 것일 때가 많다)
+        if not any(a <= m.start() < b for a, b in quoted) and works(text[:m.start()] + text[m.end():]):
+            return "%s 기호가 잘못 들어간 것 같아요. 지우고 다시 실행해 보세요." % m[0]
+    for a, b in zip(words, words[1:]):
+        if a[0] not in keyword.kwlist and b[0] not in keyword.kwlist and re.fullmatch(r"\s+", text[a.end():b.start()]) \
+                and works(text[:a.end()] + " + " + text[b.start():]):
+            return "%s, %s 사이에 기호(+, -, 쉼표 같은 것)가 빠졌어요." % (a[0], b[0])
+    return None
+
+
 def _syntax_error_info(e, src):
     line = e.lineno
     msg = e.msg
-    return {
+    info = {
         "type": type(e).__name__,
         "message": msg,
         "line": line,
         "text": "File \"%s\", line %s\n%s: %s" % (CASE_FILENAME, line, type(e).__name__, msg),
     }
+    hint = _line_hint(src, line) if msg == "invalid syntax" else None
+    if hint:
+        info["hint"] = hint
+    repair = _syntax_repair(src, line, msg, hint)
+    if repair:
+        info["repair"] = repair
+    return info
 
 
-def _runtime_error_info(e):
-    line = None
+def _similar_name(e, frame):
+    """없는 이름을 썼을 때, 오타로 보이면 쓰려던 이름을 짐작한다."""
+    name = getattr(e, "name", None)
+    if not name or frame is None:
+        return None
+    if isinstance(e, AttributeError):
+        known = [n for n in dir(e.obj) if not n.startswith("_")]
+    elif isinstance(e, NameError):
+        known = [n for n in {**frame.f_globals, **frame.f_locals, **vars(builtins)} if not n.startswith("_")] + ["True", "False", "None"]
+    else:
+        return None
+    known = [n for n in known if n != name]
+    same = [n for n in known if n.lower() == name.lower()]
+    return (same or (difflib.get_close_matches(name, known, 1, 0.75) if len(name) > 2 else []) or [None])[0]
+
+
+def _runtime_error_info(e, src):
+    line = frame = None
     tb = e.__traceback__
     while tb is not None:
         if tb.tb_frame.f_code.co_filename == CASE_FILENAME:
-            line = tb.tb_lineno
+            line, frame = tb.tb_lineno, tb.tb_frame
         tb = tb.tb_next
     msg = str(e).replace("[Errno 44]", "[Errno 2]")  # 브라우저 파이썬만 번호가 달라서, 학생이 컴퓨터에서 볼 번호로 맞춘다
-    return {
+    info = {
         "type": type(e).__name__,
         "message": msg,
         "line": line,
         "text": "File \"%s\", line %s\n%s: %s" % (CASE_FILENAME, line, type(e).__name__, msg),
     }
+    m = re.match(r"name '(math|random|time|datetime|os|sys|json|csv|re)' is not defined", msg)
+    if m and re.search(r"\b%s\.\w" % m[1], "".join(src.splitlines()[line - 1:line]) if line else ""):
+        info["module"] = m[1]        # 변수 이름이 아니라 모듈로 쓴 것
+    near = _similar_name(e, frame)
+    if near:
+        info["near"] = near
+    return info
 
 
 # ---------------------------------------------------------------------------
@@ -1338,6 +1532,12 @@ ERROR_GUIDE = [
      "f\"...{변수}...\" 에서 중괄호를 열고 닫았는지, 안에 쓴 따옴표가 바깥 따옴표와 겹치지 않는지 보세요."),
     ("SyntaxError", "unexpected character after line continuation", "역슬래시(\\) 뒤에 글자가 있어요",
      "\\n 같은 기호는 따옴표 안에 있어야 해요. 따옴표 위치를 확인하세요."),
+    ("SyntaxError", "Missing parentheses in call", "함수에 괄호를 안 썼어요",
+     "print \"안녕\" 은 옛날 파이썬의 모양이에요. 지금은 print(\"안녕\") 처럼 괄호 안에 넣어요."),
+    ("SyntaxError", "'continue' not properly in loop", "continue가 반복문 밖에 있어요",
+     "continue는 for나 while 안에서만 쓸 수 있어요. 들여쓰기를 확인하세요."),
+    ("SyntaxError", "dictionary key", "딕셔너리의 짝이 안 맞아요",
+     "딕셔너리는 { 키: 값, 키: 값 } 모양이에요. 콜론(:)이나 값이 빠진 곳이 있는지 보세요."),
     ("SyntaxError", "", "문법이 틀렸어요",
      "가리키는 줄과 바로 윗줄에서 빠진 기호(콜론, 괄호, 따옴표, 쉼표)가 없는지 살펴보세요."),
     ("IndentationError", "expected an indented block", "들여쓴 줄이 와야 해요",
@@ -1352,6 +1552,13 @@ ERROR_GUIDE = [
      "들여쓰기는 스페이스 4칸으로 통일하세요."),
     ("NameError", "is not defined", "그런 이름은 없어요",
      "변수나 함수 이름에 오타가 있거나, 만들기 전에 먼저 쓰고 있어요."),
+    ("TypeError", "instantiate abstract class", "꼭 만들어야 할 함수가 빠졌어요", "@abstractmethod가 붙은 함수는 물려받은 클래스에서 직접 만들어야 해요. 그래야 객체를 만들 수 있어요."),
+    ("TypeError", "not all arguments converted", "문자열에 % 계산을 했어요",
+     "왼쪽이 문자열이면 % 는 나머지를 구하지 못해요. input()으로 받은 값이면 int()로 바꾼 다음 계산하세요."),
+    ("TypeError", "can't multiply sequence", "문자열끼리 곱했어요",
+     "숫자처럼 보여도 문자열이면 곱할 수 없어요. input()으로 받은 값이면 int()나 float()로 바꾸세요."),
+    ("TypeError", "can only concatenate list", "리스트와 다른 자료를 + 로 이었어요",
+     "리스트는 리스트끼리만 + 로 이을 수 있어요. 값 하나를 넣으려면 append(값)을 쓰세요."),
     ("TypeError", "can only concatenate str", "문자열과 숫자를 + 로 이었어요",
      "문자열과 숫자는 바로 이을 수 없어요. str(숫자)로 바꾸거나 print에서 쉼표로 나눠 쓰세요."),
     ("TypeError", "unsupported operand", "이 자료형끼리는 계산할 수 없어요",
@@ -1376,6 +1583,22 @@ ERROR_GUIDE = [
      "딕셔너리의 키에는 리스트를 쓸 수 없어요. 문자열, 숫자, 튜플을 쓰세요."),
     ("TypeError", "takes no arguments", "값을 받을 준비가 안 됐어요",
      "클래스라면 생성자 이름이 __init__ (밑줄이 앞뒤로 두 개씩)인지 확인하세요."),
+    ("TypeError", "argument must be a string", "숫자로 바꿀 수 없는 자료예요",
+     "int()와 float()에는 문자열이나 숫자를 하나만 넣어요. 여러 개를 한꺼번에 바꾸려면 map(int, input().split()) 처럼 써요."),
+    ("TypeError", "argument must be str", "문자열만 쓸 수 있어요",
+     "파일에 쓰는 write()에는 문자열만 넣을 수 있어요. 숫자라면 str()로 바꾸세요."),
+    ("TypeError", "expected str instance", "join()에 문자열이 아닌 값이 있어요",
+     "join()은 문자열끼리만 이어요. 숫자가 들어 있으면 map(str, 리스트)로 먼저 바꾸세요."),
+    ("TypeError", "requires string as left operand", "문자열 안에서 숫자를 찾으려 했어요",
+     "문자열 안에 있는지 볼 때는 in 왼쪽도 문자열이어야 해요. 숫자를 따옴표로 감싸거나 str()로 바꾸세요."),
+    ("TypeError", "cannot unpack non-iterable", "값 하나를 여러 이름에 나눠 담으려 했어요",
+     "a, b = 값 처럼 쓰려면 오른쪽에 값이 여러 개 있어야 해요. 딕셔너리의 키와 값을 함께 꺼내려면 items()를 쓰세요."),
+    ("TypeError", "unexpected keyword argument", "그런 이름으로는 값을 받지 않아요",
+     "이름=값 으로 넣을 때는 함수가 정해 둔 이름을 써야 해요. (예: print의 sep, end) 철자를 확인하세요."),
+    ("TypeError", "bad operand type", "숫자가 필요한 자리예요",
+     "숫자 계산에 문자열이나 리스트가 들어갔어요. input()으로 받은 값이면 int()로 바꾸세요."),
+    ("TypeError", "format", "모양(%)과 값이 안 맞아요",
+     "%d에는 숫자, %s에는 문자열을 넣고, % 표시의 개수와 뒤에 넣은 값의 개수를 똑같이 맞추세요."),
     ("TypeError", "missing", "함수에 넣을 값이 모자라요",
      "함수를 부를 때 괄호 안에 넣은 값의 개수가 함수를 만들 때 정한 개수와 같은지 보세요."),
     ("TypeError", "positional argument", "함수에 넣은 값의 개수가 안 맞아요",
@@ -1394,10 +1617,17 @@ ERROR_GUIDE = [
      "remove()나 index()에 넣은 값이 리스트에 있는지 먼저 in으로 확인하세요."),
     ("ValueError", "closed file", "이미 닫은 파일이에요",
      "close()로 닫은 파일은 다시 열기(open) 전에는 읽거나 쓸 수 없어요. open 줄이 먼저 실행되는지 봐요."),
+    ("ValueError", "is empty", "빈 자료에서 고르려 했어요",
+     "max()와 min()은 값이 하나라도 있어야 해요. 리스트가 비어 있지 않은지 먼저 확인하세요."),
+    ("ValueError", "empty range", "범위의 앞뒤가 바뀌었어요",
+     "randint(작은 수, 큰 수) 순서로 넣어야 해요."),
+    ("ValueError", "invalid mode", "파일을 여는 방법이 틀렸어요", "open()의 두 번째 자리에는 \"r\"(읽기), \"w\"(쓰기), \"a\"(이어 쓰기) 가운데 하나만 적어요."),
     ("ValueError", "", "값이 알맞지 않아요",
      "자료형은 맞는데 값이 함수가 받을 수 없는 값이에요."),
     ("IndexError", "pop from empty", "빈 리스트에서 꺼내려 했어요",
      "꺼내기 전에 리스트에 값이 남아 있는지 확인하세요."),
+    ("IndexError", "empty sequence", "빈 자료에서 하나를 뽑으려 했어요",
+     "random.choice()에 넣은 리스트에 값이 들어 있는지 확인하세요."),
     ("IndexError", "out of range", "없는 번호를 꺼냈어요",
      "리스트 번호(인덱스)는 0부터 시작하고 마지막 번호는 길이-1이에요."),
     ("KeyError", "", "딕셔너리에 없는 키예요",
@@ -1406,6 +1636,8 @@ ERROR_GUIDE = [
      "나누는 수가 0이 될 수 있는지 확인하세요."),
     ("AttributeError", "'NoneType'", "아무것도 없는 값(None)에 점(.)을 찍었어요",
      "변수에 값이 제대로 들어갔는지 보세요. append()나 sort()의 결과를 변수에 넣으면 None이 돼요."),
+    ("AttributeError", "module '", "모듈에 그런 이름이 없어요",
+     "함수 이름의 철자를 확인하세요. 내 파일 이름이 random.py처럼 모듈 이름과 똑같아도 이 에러가 나요."),
     ("AttributeError", "has no attribute", "그 객체에는 그런 속성이 없어요",
      "이름의 오타, 또는 __init__에서 self.를 붙여 저장하지 않은 것일 수 있어요."),
     ("UnboundLocalError", "", "함수 안 변수로 착각했어요",
@@ -1414,22 +1646,115 @@ ERROR_GUIDE = [
      "읽으려면 open(이름, \"r\") 로 여세요."),
     ("UnsupportedOperation", "not writable", "읽기용으로 연 파일에 쓰려 했어요",
      "쓰려면 open(이름, \"w\") 로 여세요."),
+    ("LookupError", "unknown encoding", "글자를 저장하는 방식의 이름이 틀렸어요", "encoding에는 보통 \"utf-8\" 이라고 적어요. 철자를 확인하세요."),
     ("FileNotFoundError", "", "파일을 찾을 수 없어요",
      "파일 이름과 위치를 확인하세요. 읽기 모드('r')는 이미 있는 파일만 열 수 있어요."),
     ("ModuleNotFoundError", "", "모듈을 찾을 수 없어요",
      "모듈 이름의 오타를 확인하세요."),
+    ("ImportError", "", "모듈에서 그 이름을 찾을 수 없어요",
+     "from 모듈 import 이름 에서 이름의 철자와 대소문자를 확인하세요."),
+    ("RuntimeError", "changed size during iteration", "반복하는 도중에 자료를 바꿨어요",
+     "for로 딕셔너리를 도는 동안에는 키를 넣거나 지울 수 없어요. for k in list(딕셔너리) 처럼 따로 옮겨 놓고 돌아요."),
+    ("AssertionError", "", "확인한 조건이 거짓이에요", "assert는 뒤의 조건이 참인지 확인하는 줄이에요. 거짓이면 여기서 멈춰요. 쉼표 뒤에 적은 글이 있으면 그 글이 함께 나와요."),
+    ("MemoryError", "", "기억 공간이 모자라요", "만들려는 값이 너무 커요. 반복 안에서 리스트나 문자열이 끝없이 커지지 않는지 보세요."),
+    ("OverflowError", "", "숫자가 너무 커요", "다룰 수 있는 크기를 넘었어요. 곱하기(*)나 거듭제곱(**)에 넣은 숫자가 맞는지 보세요."),
     ("RecursionError", "", "함수가 자기 자신을 끝없이 불렀어요",
      "재귀 함수에 멈추는 조건이 있는지 확인하세요."),
     ("TooLong", "", "실행이 끝나지 않아요",
-     "while 반복의 조건이 계속 참인지, 반복 안에서 조건이 바뀌는지 확인하세요."),
+     "while 반복의 조건이 계속 참인지, 반복 안에서 조건이 바뀌는지 확인하세요. 끝나는 반복이 맞다면 너무 많이 도는 거예요. 도는 횟수를 줄여 보세요."),
     ("InputShortage", "", "예시 입력이 모자라요",
      "input()이 부르는 횟수만큼 예시 입력을 적어 주세요."),
 ]
 
 
-def explain_error(err):
+# "invalid syntax"만으로는 무엇이 틀렸는지 알 수 없다. 다른 언어의 버릇처럼 자주 나오는 모양은 그 줄을 보고 콕 집어 준다.
+_WORDS = "False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield"
+_NO_PAIR = "이 줄과 짝이 되는 if(또는 try)가 바로 위에 있고, 같은 칸에서 시작하는지 보세요."
+_LINE_HINTS = [(re.compile(p), text) for p, text in [
+    (r"\+\+|--\s*$", "파이썬에는 ++ 와 -- 가 없어요. n += 1 이나 n -= 1 처럼 써요."),
+    (r"===", "파이썬에서 '같다'는 == 두 개만 써요."),
+    (r"=\s+=", "== 는 빈칸 없이 붙여 써요."),
+    (r"=>|=<", "'크거나 같다'는 >= , '작거나 같다'는 <= 순서로 써요."),
+    (r"=!|! =", "'다르다'는 != 순서로 붙여 써요."),
+    (r"&&|\|\|", "파이썬에서는 && 대신 and, || 대신 or 라고 써요."),
+    (r"(^|[\s(])!\s*[\w(]", "파이썬에서는 ! 대신 not 이라고 써요."),
+    (r"^\s*else\s+if\b", "else if 는 파이썬에서 elif 로 붙여 써요."),
+    (r"^\s*else\s+[^:\s]", "else에는 조건을 쓸 수 없어요. 조건이 있으면 elif를 써요."),
+    (r"^\s*(else|elif|except|finally)\b", _NO_PAIR),
+    (r"^\s*for\b(?!.*\bin\b)", "for는 'for 이름 in 값:' 모양이에요. in이 있는지 보세요."),
+    (r"^\s*for\s+in\b", "for와 in 사이에 값을 받을 이름이 있어야 해요. (예: for i in range(3):)"),
+    (r"^\s*(if|while|for)\b[^:]*$", "이 줄에 콜론(:)이 있는지 보세요."),
+    (r"^\s*(%s)\s*=(?!=)" % _WORDS, "이 낱말은 파이썬이 이미 쓰고 있어서 변수 이름으로 쓸 수 없어요. 다른 이름을 붙여 주세요."),
+    (r"^\s*(int|float|str|string|String|bool|var|let|const)\s+\w+\s*(=(?!=)|$)", "파이썬에서는 변수 앞에 자료형을 적지 않아요. n = 3 처럼 바로 써요."),
+    (r"^\s*(?!(?:%s)\b)\w+\s+\w+\s*=(?!=)" % _WORDS, "변수 이름에는 빈칸을 넣을 수 없어요. my_name 처럼 밑줄(_)로 이어요."),
+    (r"[-+*/%=<>]\s*$", "줄 끝의 기호 뒤에 값이 빠졌어요."),
+]]
+
+
+def _line_hint(src, line):
+    """문법 에러가 난 줄에서 알아볼 수 있는 모양이면 한 줄 도움말."""
+    lines = src.splitlines()
+    if not line or line > len(lines):
+        return None
+    text = re.sub(r"\"[^\"]*\"|'[^']*'", '""', lines[line - 1]).split("#")[0].rstrip()
+    hint = next((hint for pattern, hint in _LINE_HINTS if pattern.search(text)), None)
+    if hint == _NO_PAIR:                                # 짝은 있는데 그 줄 안이 틀린 것일 수도 있다
+        head = "try" if text.split()[0].startswith(("except", "finally")) else "if 1"
+        try:
+            compile("%s:\n    pass\n%s\n    pass\n" % (head, text.strip()), CASE_FILENAME, "exec")
+        except SyntaxError:
+            return None
+    return hint
+
+
+# 다른 자료형의 메서드를 쓴 경우: (자료형, 쓴 이름) → 바른 방법
+_METHOD_HINTS = {
+    ("list", "add"): "리스트에 값을 넣을 때는 append()를 써요. add()는 집합(set)에 써요.",
+    ("list", "push"): "리스트에 값을 넣을 때는 append()를 써요.",
+    ("list", "split"): "split()은 문자열에 써요. 이미 리스트라면 나눌 필요가 없어요.",
+    ("list", "join"): "join()은 문자열에 붙여요. \", \".join(리스트) 처럼 써요.",
+    ("list", "items"): "items()는 딕셔너리에 써요. 리스트에서 번호와 값을 함께 꺼내려면 enumerate()를 써요.",
+    ("set", "append"): "집합에 값을 넣을 때는 add()를 써요.",
+    ("dict", "append"): "딕셔너리에는 d[키] = 값 으로 넣어요.",
+    ("dict", "add"): "딕셔너리에는 d[키] = 값 으로 넣어요.",
+    ("tuple", "append"): "튜플은 만든 뒤 바꿀 수 없어요. 값을 넣으려면 리스트 [ ]로 만들어요.",
+    ("str", "append"): "문자열에는 append()가 없어요. + 로 이어요.",
+    ("str", "sort"): "문자열에는 sort()가 없어요. sorted(문자열)을 써요.",
+    ("str", "reverse"): "문자열은 [::-1] 로 뒤집어요.",
+    ("int", "append"): "숫자에는 append()가 없어요. 리스트 이름과 헷갈리지 않았는지 보세요.",
+}
+
+
+# 파이썬에 처음부터 들어 있지 않아서 브라우저에서는 쓸 수 없는, 수업에 자주 나오는 모듈
+_OUTSIDE_MODULES = {"numpy", "pandas", "matplotlib", "seaborn", "sklearn", "scipy", "requests", "bs4", "PIL", "cv2", "tensorflow",
+                    "torch", "turtle", "tkinter", "pygame", "google", "openpyxl", "folium", "plotly", "wordcloud", "konlpy", "selenium"}
+
+
+def explain_error(err, spell=False):
+    """에러를 쉬운 한국어로 푼다. spell이면 오타도 짚어 준다 (사건에서는 답이 되므로 하지 않는다)."""
     if not err:
         return None
+    if spell and err.get("repair"):
+        return {"title": "문법이 틀렸어요", "body": err["repair"]}
+    if err.get("hint"):
+        return {"title": "문법이 틀렸어요", "body": err["hint"]}
+    m = re.match(r"No module named '(\w+)", err["message"])
+    if m and err["type"] == "ModuleNotFoundError" and m[1] in _OUTSIDE_MODULES:
+        return {"title": "이 사이트에는 없는 모듈이에요",
+                "body": "%s 모듈은 따로 설치하거나 창을 띄워야 해서 여기서는 못 써요. 코드가 틀린 것은 아니니 코랩에서 실행해 보세요." % m[1]}
+    if err.get("module"):
+        return {"title": "그런 이름은 없어요", "body": "%s 모듈을 쓰려면 맨 위에 import %s 줄이 있어야 해요." % (err["module"], err["module"])}
+    if err["message"].startswith("Replacement index"):
+        return {"title": "없는 번호를 꺼냈어요", "body": "중괄호 { }의 개수보다 format()에 넣은 값이 적어요. 개수를 똑같이 맞추세요."}
+    m = re.match(r"'(\w+)' object has no attribute '(\w+)'", err["message"])
+    if m and err["type"] == "AttributeError":
+        hint = _METHOD_HINTS.get(m.groups())
+        if not hint and m[2] in ("length", "len", "size") and m[1] in ("list", "str", "dict", "tuple", "set"):
+            hint = "길이는 len(이름) 으로 구해요."
+        if hint:
+            return {"title": "그 객체에는 그런 속성이 없어요", "body": hint}
+    if spell and err.get("near"):
+        return {"title": "그런 이름은 없어요", "body": "혹시 %s의 오타인가요? 철자와 대문자·소문자를 비교해 보세요." % err["near"]}
     for etype, needle, title, body in ERROR_GUIDE:
         if err["type"] == etype and needle in err["message"]:
             return {"title": title, "body": body}
@@ -1456,6 +1781,9 @@ def find_candidates(src):
     return src_n, cands
 
 
+UNSTABLE = {"title": "실행할 때마다 결과가 달라요", "body": "매번 바뀌는 값을 써서 사건으로 만들 수 없어요."}
+
+
 def build_cases(src, inputs=None, files=None):
     """정상 코드에서 사건 목록을 만든다."""
     try:
@@ -1463,11 +1791,13 @@ def build_cases(src, inputs=None, files=None):
     except SyntaxError as e:
         err = _syntax_error_info(e, src)
         return {"ok": False, "reason": "syntax", "error": err,
-                "explain": explain_error(err), "cases": []}
+                "explain": explain_error(err, spell=True), "cases": []}
     base = run_code(src, inputs, files)
     if not base["ok"]:
         return {"ok": False, "reason": "runtime", "error": base["error"],
-                "explain": explain_error(base["error"]), "cases": []}
+                "explain": explain_error(base["error"], spell=True), "cases": []}
+    if not _same_output(base["output"], run_code(src, inputs, files)["output"]):
+        return {"ok": False, "reason": "unstable", "error": None, "explain": UNSTABLE, "cases": []}
     src_n, cands = find_candidates(src)
     cases = []
     seen = set()
@@ -1476,7 +1806,7 @@ def build_cases(src, inputs=None, files=None):
             continue
         seen.add(c["code"])
         r = run_code(c["code"], inputs, files)
-        if r["ok"] and r["output"] == base["output"]:
+        if r["ok"] and _same_output(r["output"], base["output"]):
             continue      # 결과가 같으면 사건이 아니다
         if not r["ok"] and r["error"]["type"] == "InputShortage":
             continue      # 화면에 보여 줄 에러가 없어서 단서가 되지 않는다
@@ -1491,7 +1821,7 @@ def build_cases(src, inputs=None, files=None):
             "level": level, "code": c["code"], "culprits": c["culprits"],
             "original": c["original"].rstrip("\n"),
             "expected": base["output"], "actual": r["output"],
-            "error": r["error"], "explain": explain_error(r["error"]),
+            "error": r["error"] and {k: v for k, v in r["error"].items() if k not in ("near", "repair")}, "explain": explain_error(r["error"]),
         })
     return {"ok": True, "expected": base["output"], "source": src_n, "cases": cases}
 
@@ -1554,7 +1884,7 @@ def motives_for(kind, present=None, rng=None):
 
 def check_fix(fixed_src, expected, inputs=None, files=None):
     r = run_code(fixed_src, inputs, files)
-    solved = r["ok"] and r["output"] == expected
+    solved = r["ok"] and _same_output(r["output"], expected)
     return {"solved": solved, "run": r, "explain": explain_error(r["error"])}
 
 
@@ -1579,7 +1909,28 @@ def _input_guesses(src):
     return guesses
 
 
-def try_snippet(src, earlier=None):
+def _echo_last(code, inputs, output):
+    """코랩은 칸의 마지막 줄 값을 저절로 보여 준다. 그 줄을 print(...)로 바꾼 코드와 결과를 돌려준다."""
+    try:
+        last = ast.parse(code).body[-1]
+    except (SyntaxError, IndexError):
+        return None
+    lines = code.split("\n")
+    if not isinstance(last, ast.Expr) or isinstance(last.value, ast.Constant) or last.lineno != last.end_lineno or last.col_offset:
+        return None
+    text = lines[last.lineno - 1].encode()
+    if text[last.end_col_offset:].lstrip().startswith(b";"):
+        return None
+    lines[last.lineno - 1] = (b"print(" + text[:last.end_col_offset] + b")" + text[last.end_col_offset:]).decode()
+    r = run_code("\n".join(lines), inputs)
+    if not r["ok"] or not r["output"].startswith(output) or r["output"][len(output):].strip() == "None":
+        return None
+    if not _same_output(run_code("\n".join(lines), inputs)["output"], r["output"]):
+        return None       # 실행할 때마다 바뀌는 값은 정답으로 쓸 수 없다
+    return "\n".join(lines), r["output"]
+
+
+def try_snippet(src, earlier=None, echo=False):
     """코드 조각이 혼자 돌아가는지 보고, 안 되면 앞 조각을 붙이거나 예시 입력을 넣어 본다."""
     first_error = None
     versions = [src] + [e.rstrip("\n") + "\n\n" + src for e in (earlier or [])]
@@ -1593,11 +1944,13 @@ def try_snippet(src, earlier=None):
                     r, inputs = r2, guess
                     break
         if r["ok"]:
-            if run_code(code, inputs)["output"] != r["output"]:
+            if not _same_output(run_code(code, inputs)["output"], r["output"]):
                 return {"ok": False, "reason": "unstable", "code": src, "inputs": [], "error": None,
-                        "explain": {"title": "실행할 때마다 결과가 달라요",
-                                    "body": "시간처럼 매번 바뀌는 값을 써서 사건으로 만들 수 없어요."}}
-            return {"ok": True, "code": code, "inputs": inputs, "output": r["output"],
+                        "explain": UNSTABLE}
+            shown = echo and _echo_last(code, inputs, r["output"])
+            if shown:
+                code, r["output"] = shown
+            return {"ok": True, "code": code, "inputs": inputs, "output": r["output"], "echo": bool(shown),
                     "merged": i > 0, "cases": len(build_cases(code, inputs)["cases"])}
         if first_error is None:
             first_error = r["error"]
@@ -1605,7 +1958,7 @@ def try_snippet(src, earlier=None):
         if first_error["type"] not in ("NameError", "FileNotFoundError"):
             break
     return {"ok": False, "reason": "error", "code": src, "inputs": [], "error": first_error,
-            "explain": explain_error(first_error)}
+            "explain": explain_error(first_error, spell=True)}
 
 
 # ---------------------------------------------------------------------------
@@ -1630,10 +1983,11 @@ def _show(value, depth=0):
         text = "{" + ", ".join(_show(k, depth + 1) + ": " + _show(v, depth + 1) for k, v in list(value.items())[:12]) \
             + (", …" if len(value) > 12 else "") + "}"
     elif isinstance(value, io.IOBase):
-        text = "열린 파일" if not value.closed else "닫힌 파일"
+        how = {"r": "읽기용으로 ", "w": "쓰기용으로 ", "a": "이어 쓰기용으로 "}.get(str(getattr(value, "mode", ""))[:1], "")
+        text = "닫힌 파일" if value.closed else how + "연 파일"
     elif hasattr(value, "__dict__") and depth < 2:
-        text = type(value).__name__ + " 객체(" + ", ".join(
-            k + "=" + _show(v, depth + 1) for k, v in list(vars(value).items())[:6]) + ")"
+        inside = ", ".join(k + "=" + _show(v, depth + 1) for k, v in list(vars(value).items())[:6])
+        text = type(value).__name__ + " 객체" + ("(" + inside + ")" if inside else "")
     else:
         text = "<" + type(value).__name__ + ">"
     return text if len(text) <= 120 else text[:117] + "…"
@@ -1661,11 +2015,17 @@ def _is_safe(node):
     return True
 
 
+def _names_at(frame):
+    """이 장면에서 보이는 이름들. 함수 안에서 아직 안 만든 이름은, 바깥에 같은 이름이 있어도 안 보인다."""
+    own = set(frame.f_code.co_varnames) - set(frame.f_locals)
+    return {**{k: v for k, v in frame.f_globals.items() if k not in own}, **frame.f_locals}
+
+
 def _peek(node, frame):
     """(값을 넣은 식, 결과). 계산할 수 없으면 None."""
     if not _is_safe(node):
         return None
-    env = {**frame.f_globals, **frame.f_locals}
+    env = _names_at(frame)
     try:
         value = eval(compile(ast.Expression(node), "<cctv>", "eval"), {"__builtins__": builtins.__dict__}, env)
 
@@ -1699,6 +2059,37 @@ def _bare(node):
     return text[1:-1] if isinstance(node, ast.Tuple) and node.elts else text
 
 
+def _changes(call, frame):
+    """리스트·딕셔너리·세트를 바꾸는 줄(a.append(3))이 무엇을 하는지. 모르는 것이면 None."""
+    if not isinstance(call.func, ast.Attribute) or call.keywords or not isinstance(call.func.value, (ast.Name, ast.Attribute)):
+        return None
+    owner = _peek(call.func.value, frame)
+    args = [_peek(a, frame) for a in call.args]
+    if not owner or None in args:
+        return None
+    name, how, got = "`" + ast.unparse(call.func.value) + "`", call.func.attr, ["`" + _show(a[1]) + "`" for a in args]
+    kind = type(owner[1])
+    if kind is str and hasattr(str, how):
+        return name + "에 든 글자로 새 값을 만들지만 어디에도 담지 않아요. 그래서 " + name + " 값은 그대로예요."
+    say = {
+        (list, "append", 1): "{n} 맨 뒤에 {0} 값을 붙여요.",
+        (list, "insert", 2): "{n}의 {0}번 자리에 {1} 값을 끼워 넣어요.",
+        (list, "remove", 1): "{n}에서 처음 나오는 {0} 값을 빼요.",
+        (list, "pop", 0): "{n}의 맨 뒤 값을 빼요.",
+        (list, "pop", 1): "{n}의 {0}번 자리 값을 빼요.",
+        (list, "sort", 0): "{n} 안의 값을 작은 것부터 차례로 놓아요.",
+        (list, "reverse", 0): "{n} 안의 순서를 거꾸로 뒤집어요.",
+        (list, "extend", 1): "{n} 뒤에 {0} 안의 값을 하나씩 이어 붙여요.",
+        (list, "clear", 0): "{n}의 값을 모두 비워요.",
+        (dict, "pop", 1): "{n}에서 {0} 키와 그 값을 빼요.",
+        (dict, "update", 1): "{n}에 {0} 내용을 더해 넣어요. 같은 키는 새 값으로 바뀌어요.",
+        (dict, "clear", 0): "{n}의 값을 모두 비워요.",
+        (set, "add", 1): "{n}에 {0} 값을 넣어요. 이미 있으면 그대로예요.",
+        (set, "remove", 1): "{n}에서 {0} 값을 빼요.",
+    }.get((kind, how, len(got)))
+    return say and say.format(*got, n=name)
+
+
 def _narrate(node, frame):
     """이 줄이 지금 하는 일을 한 문장으로. (탐정에게 브라운이 해 주는 설명)"""
     src = ast.unparse
@@ -1714,7 +2105,10 @@ def _narrate(node, frame):
         if isinstance(node, ast.While):
             end = "참이라서 반복 안으로 들어가요." if value else "거짓이라서 반복이 끝나요."
         else:
-            end = "참이라서 안쪽 줄을 실행해요." if value else "거짓이라서 안쪽 줄은 건너뛰어요."
+            rest = node.orelse
+            is_elif = len(rest) == 1 and isinstance(rest[0], ast.If) and rest[0].col_offset == node.col_offset
+            end = "참이라서 안쪽 줄을 실행해요." if value else "거짓이라서 다음 조건(elif)으로 넘어가요." if is_elif else \
+                "거짓이라서 else 쪽을 실행해요." if rest else "거짓이라서 안쪽 줄은 건너뛰어요."
         return ("항상 " if shown == "항상" else "`" + shown + step + "` ") + end
     if isinstance(node, ast.For):
         return "`" + src(node.iter) + "`에서 다음 값을 꺼내 `" + _bare(node.target) + "`에 넣어요. 더 꺼낼 값이 없으면 반복이 끝나요."
@@ -1771,31 +2165,84 @@ def _narrate(node, frame):
         if isinstance(call.func, ast.Attribute) and call.func.attr == "write":
             return "`" + src(call.func.value) + "` 파일에 글을 써요. 화면에는 안 나와요."
         if isinstance(call.func, ast.Attribute) and call.func.attr == "close":
-            return "`" + src(call.func.value) + "` 파일을 닫아요. 쓴 내용이 이때 확실히 저장돼요."
-        return "`" + src(call.func) + "()` 함수를 불러서 실행해요."
+            name = call.func.value.id if isinstance(call.func.value, ast.Name) else ""
+            opened = frame.f_locals.get(name, frame.f_globals.get(name))
+            reading = str(getattr(opened, "mode", "")).startswith("r")
+            return "`" + src(call.func.value) + "` 파일을 닫아요." + (" 다 읽었으면 닫아 두는 게 좋아요." if reading else " 쓴 내용이 이때 확실히 저장돼요.")
+        return _changes(call, frame) or "`" + src(call.func) + "()` 함수를 불러서 실행해요."
+    if isinstance(node, ast.Match):
+        return "`" + src(node.subject) + "` 값과 맞는 case를 위에서부터 찾아요."
+    if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+        return "설명만 적어 둔 글이라 아무 일도 하지 않아요." if isinstance(node.value.value, str) else "값만 적혀 있어서 아무 일도 하지 않아요."
+    if isinstance(node, ast.Expr):
+        got = _peek(node.value, frame)
+        name = "`" + src(node.value) + "`"
+        if got and callable(got[1]):
+            return name + " 이름만 적혀 있어서 함수가 실행되지 않아요."
+        if got:
+            return name + " 값을 알아보기만 하고 아무 데도 쓰지 않아요."
     return "이 줄을 실행해요."
 
 
-def _tell_result(steps, meta, output):
+def _why_broke(node, frame, error):
+    """에러가 난 줄: 거기 쓰인 이름에 지금 무엇이 들어 있는지, 없는 이름은 무엇인지."""
+    if isinstance(node, ast.Raise):
+        return "이 줄이 일부러 에러를 내요. 잡아 주는 except가 없어서 프로그램이 멈춰요."
+    env, seen = _names_at(frame), []
+    head = [n for n in ast.iter_child_nodes(node) if not isinstance(n, (ast.stmt, ast.ExceptHandler))]
+    for part in head:
+        for n in ast.walk(part):
+            if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Load) and not isinstance(node, ast.AugAssign):
+                continue
+            if n.id not in env and "'%s'" % n.id in error["message"] and error["type"] in ("NameError", "UnboundLocalError"):
+                inside = n.id in frame.f_code.co_varnames and n.id in frame.f_globals
+                return "이 줄을 하려는데 `%s`%s" % (n.id, " 값이 함수 안에는 아직 없어요. 바깥에 있는 것과는 다른 변수로 봐요."
+                                              if inside else " 이름이 아직 없어요.")
+            shown = _visible({n.id: env[n.id]}) if n.id in env else {}
+            seen += [p for p in shown.items() if p not in seen]
+    tell = ", ".join("`%s`에 `%s`" % p for p in seen[:4])
+    return "이 줄을 하려는데 에러가 나요." + (" 지금 " + tell + " 값이 들어 있어요." if tell else "")
+
+
+def _tell_result(steps, meta, output, error=None, cut=False):
     """뒷장면을 보고 나서야 알 수 있는 것을 설명에 채운다: 이번에 꺼낸 값, 화면에 나온 글, 불려 간 함수."""
+    last = max((i for i, st in enumerate(steps[:len(meta)]) if error and st["line"] == error["line"]), default=None)
+    if last is not None and last < len(meta) - 1 and meta[last][0] and any(isinstance(n, ast.Lambda) for n in ast.walk(meta[last][0])):
+        last = None                                    # 에러는 나중에 lambda를 부를 때 났다
     for i, (node, frame) in enumerate(meta):
         step = steps[i]
+        if i == last and node:
+            step["say"] = _why_broke(node, frame, error)
+            continue
         after = i + 1
         while after < len(meta) and meta[after][1] is not frame:
             after += 1                                 # 같은 함수 안에서 다음에 실행한 장면
+        if isinstance(node, ast.ExceptHandler) and node.body[0].lineno > node.lineno and (after < len(meta) or error):
+            caught = after < len(meta) and not isinstance(meta[after][0], ast.ExceptHandler)
+            step["say"] = "에러를 잡았어요! 멈추지 않고 이 except의 안쪽 줄을 실행해요." if caught else \
+                "이 except는 다른 종류의 에러를 잡는 줄이라, 지금 난 에러는 못 잡아요."
+            continue
         later = steps[after] if after < len(meta) else steps[-1] if steps[-1].get("end") and not step["fn"] else None
         broke = bool(later and later.get("end") and later["line"])          # 이 줄에서 에러로 멈췄다
         if broke:
             continue
         called = i + 1 < len(meta) and meta[i + 1][1].f_back is frame and meta[i + 1][1] is not frame
         fn = steps[i + 1]["fn"] if called else ""
+        if not called and not hasattr(node, "body") and after < len(meta) and isinstance(meta[after][0], ast.ExceptHandler) \
+                and not isinstance(node, ast.Raise):
+            step["say"] = "이 줄을 하다가 에러가 났어요. 바로 멈추지 않고 아래 except를 보러 가요."
+            continue
+        if after == len(meta) > i + 1 and step["fn"] and not hasattr(node, "body") and isinstance(meta[i + 1][0], ast.ExceptHandler) \
+                and not isinstance(node, ast.Raise) and not (isinstance(node, ast.Return) and (not node.value or _peek(node.value, frame))):
+            step["say"] = "이 줄을 하다가 에러가 났어요. 이 함수를 부른 곳에 있는 except를 보러 가요."
+            continue
         if isinstance(node, ast.For):
             took = later and after < len(meta) and any(meta[after][0] is n for n in ast.walk(ast.Module(node.body, [])))
             if took and not called:
                 got = [later["vars"].get(n.id) for n in ast.walk(node.target) if isinstance(n, ast.Name)]
                 if got and None not in got:
                     step["say"] = "`%s`에서 `%s` 값을 꺼내 `%s`에 넣어요." % (ast.unparse(node.iter), ", ".join(got), _bare(node.target))
-            elif not called and not (after < len(meta) and meta[after][0] is node):
+            elif not called and not (after < len(meta) and meta[after][0] is node) and not (cut and after == len(meta)):
                 step["say"] = "`%s`에서 더 꺼낼 값이 없어서 반복이 끝나요." % ast.unparse(node.iter)
         elif called and isinstance(node, (ast.If, ast.While)):
             step["say"] = "조건을 알아보려고 `%s()` 함수 안으로 들어가요." % fn
@@ -1807,14 +2254,37 @@ def _tell_result(steps, meta, output):
         elif isinstance(node, ast.Assign) and step["say"].startswith("오른쪽을") and later:
             target = node.targets[0]
             if isinstance(target, ast.Name) and target.id in later["vars"]:
-                step["say"] = "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id])
+                read = node.value.func.attr if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) else ""
+                ended = later["vars"][target.id] == "''"
+                maker = node.value.func.id if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) else ""
+                made = maker if maker and later["vars"][target.id].startswith(maker + " 객체") else ""
+                step["say"] = {"readline": "더 읽을 줄이 없어서 빈 글자가 나와요. " if ended else "파일에서 다음 한 줄을 읽어요. ", "readlines": "파일의 남은 줄을 모두 읽어서 리스트로 만들어요. "}.get(read, "") + \
+                    ("새 `%s` 객체를 만들어서 `%s`에 넣어요." % (made, target.id) if made else
+                     "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id]))
+        elif isinstance(node, ast.Assign) and step["say"].startswith("입력을") and later:
+            target, value = node.targets[0], node.value
+            got = later["vars"].get(target.id) if isinstance(target, ast.Name) else None
+            func = value.func.id if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) else ""
+            if got and func == "input":
+                step["say"] = "입력한 글자를 그대로 `%s`에 넣어요: `%s`. input은 숫자를 쳐도 글자로 받아요." % (target.id, got)
+            elif got and func in ("int", "float") and isinstance(value.args[0], ast.Call) and ast.unparse(value.args[0].func) == "input":
+                step["say"] = "입력한 글자를 `%s()`가 숫자로 바꿔서 `%s`에 `%s` 값을 넣어요." % (func, target.id, got)
+            elif got:
+                step["say"] = "입력을 받아서 `%s`에 `%s` 값을 넣어요." % (target.id, got)
+            elif isinstance(target, ast.Tuple) and all(isinstance(t, ast.Name) and t.id in later["vars"] for t in target.elts):
+                step["say"] = "입력을 나눠서 " + ", ".join("`%s`에 `%s`" % (t.id, later["vars"][t.id]) for t in target.elts) + " 값을 넣어요."
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple) and later \
+                and all(isinstance(t, ast.Name) and t.id in later["vars"] for t in node.targets[0].elts):
+            step["say"] = "오른쪽을 먼저 다 계산한 다음 " + ", ".join(
+                "`%s`에 `%s`" % (t.id, later["vars"][t.id]) for t in node.targets[0].elts) + " 값을 넣어요."
         elif isinstance(node, ast.With) and any(n is node and f is frame for n, f in meta[:i]):
             step["say"] = "안쪽 줄이 끝나서 정리해요. 파일이면 여기서 저절로 닫혀요."
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) \
                 and node.value.func.attr != "close" and later:
             owner = ast.unparse(node.value.func.value)
             if owner in later["vars"] and later["vars"][owner] != step["vars"].get(owner):
-                step["say"] = "`%s` 이 줄이 끝나면 `%s`에는 `%s` 값이 들어 있어요." % (ast.unparse(node), owner, later["vars"][owner])
+                step["say"] = (_changes(node.value, frame) and step["say"] + " 끝나면" or "`%s` 이 줄이 끝나면" % ast.unparse(node)) + \
+                    " `%s`에는 `%s` 값이 들어 있어요." % (owner, later["vars"][owner])
         elif isinstance(node, ast.Expr) and step["say"].startswith("화면에"):
             upto = steps[i + 1]["out"] if i + 1 < len(steps) else step["out"]
             text = output[step["out"]:upto]
@@ -1876,7 +2346,8 @@ def trace_code(src, inputs=None, files=None):
                       "say": "여기서 에러가 나서 멈췄어요." if r["error"] else
                       "장면이 너무 많아서 중간은 건너뛰었어요. 이건 다 끝난 뒤의 모습이에요." if state["full"] else
                       "모든 줄을 실행했어요. 끝!"})
-    _tell_result(steps, meta, out)
+    _tell_result(steps, meta, out, None if state["full"] or r["error"] and r["error"]["type"] == "TooLong" else r["error"],
+                 cut=state["full"])
     return {"ok": r["ok"], "steps": steps, "output": out, "error": r["error"],
             "explain": explain_error(r["error"]), "cut": state["full"] and not r["ok"]}
 
@@ -1890,6 +2361,8 @@ def _why_needed(node):
         return "이 줄이 돌 때마다 `%s` 값을 바꿔 줘요." % ast.unparse(node.target)
     if isinstance(node, ast.Assign):
         target = node.targets[0]
+        if any(ast.unparse(n) == ast.unparse(target) for n in ast.walk(node.value) if isinstance(n, type(target))):
+            return "이 줄이 `%s`의 원래 값으로 새 값을 만들어 바꿔 넣어요. 없으면 원래 값 그대로 남아요." % ast.unparse(target)
         if isinstance(target, ast.Subscript):
             return "이 줄이 `%s` 자리의 값을 바꿔요." % ast.unparse(target)
         if isinstance(target, ast.Attribute):
@@ -1907,6 +2380,8 @@ def _why_needed(node):
         name = ast.unparse(node.value.func)
         if name == "print":
             return "이 줄이 화면에 보여 주는 일을 해요."
+        if name.endswith(".write"):
+            return "이 줄이 파일에 글을 써요. 빼면 그 글이 파일에 없어서, 나중에 읽을 때도 안 나와요."
         return "이 줄이 `%s()` 함수를 불러서 할 일을 해요." % name
     return "이 줄이 맡은 일이 있어요."
 
@@ -1967,6 +2442,8 @@ def line_question(src, inputs=None, files=None, rng=None):
     rng.shuffle(options)
     return {"ok": True, "line": line, "text": lines[line - 1].strip(), "options": options,
             "why": _why_needed(node) if answer != same else
+            "화면에 나오는 결과는 같아요. 그래도 close()는 쓴 글을 확실히 저장하고 파일을 놓아 주는 줄이라, 꼭 써 두는 게 좋아요."
+            if lines[line - 1].strip().endswith(".close()") else
             "이번에는 이 줄이 없어도 화면에 나오는 결과가 같아요. 실행되지 않았거나, 결과에 영향을 주지 않는 줄이에요."}
 
 
@@ -1980,13 +2457,13 @@ def api(request_json):
     if action == "build":
         res = build_cases(req["code"], req.get("inputs"), req.get("files"))
     elif action == "run":
-        r = run_code(req["code"], req.get("inputs"), req.get("files"))
-        r["explain"] = explain_error(r["error"])
+        r = run_code(req["code"], req.get("inputs"), req.get("files"), live=True)
+        r["explain"] = explain_error(r["error"], spell=True)
         res = r
     elif action == "check":
         res = check_fix(req["code"], req["expected"], req.get("inputs"), req.get("files"))
     elif action == "try":
-        res = try_snippet(req["code"], req.get("earlier"))
+        res = try_snippet(req["code"], req.get("earlier"), bool(req.get("echo")))
     elif action == "motives":
         res = motives_for(req["kind"], req.get("present"))
     elif action == "trace":

@@ -1,6 +1,7 @@
 /* 탐정 도일남의 버그 사무소 — 해커 터미널 테마
    까만 화면 + 초록 네온. 따뜻한 색은 브라운(노란 오리)에게만 쓴다. */
 :root {
+  color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   --bg: #050806;
   --bg2: #0a110c;
   --card: #0c140f;
@@ -102,6 +103,8 @@ b { color: #fff; }
 .engine-status { text-align: center; font-size: 13px; padding: 4px; color: var(--duck); }
 .engine-status::before { content: "[ LOADING ] "; }
 .engine-status.ok { display: none; }
+.in-app { padding: 8px 16px 10px; border-bottom: 1px solid var(--line); text-align: center; font-size: 14px; }
+.in-app p { margin: 0 0 4px; }
 .engine-status.err { color: var(--bad); }
 .engine-status.err::before { content: "[ ERROR ] "; }
 
@@ -152,14 +155,14 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
 
 .how { display: grid; grid-template-columns: repeat(5, 1fr); gap: 28px; margin: 40px 0 16px; padding-top: 24px;
   border-top: 1px solid var(--line); }
-.how-step span { color: var(--neon); font-weight: 700; margin-right: 6px; }
-.how-step span::before { content: "0"; }
+.how-step > span { color: var(--neon); font-weight: 700; margin-right: 6px; }
+.how-step > span::before { content: "0"; }
 .how-step b { color: var(--ink); }
 .how-step p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 
 /* 사건 목록: ls 출력처럼 줄로 */
 .concept-actions, .journal-actions, .maker-actions, .editor-actions { display: flex; gap: 0; flex-wrap: wrap; margin: 14px 0; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: 32px; margin-top: 16px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); column-gap: 32px; margin-top: 16px; }
 .card { background: none; border: none; border-bottom: 1px solid var(--line); padding: 14px 4px 14px 18px; position: relative;
   cursor: pointer; text-align: left; font: inherit; color: inherit; transition: color .15s, padding .15s; width: 100%; }
 .card::before { content: ">"; position: absolute; left: 2px; top: 15px; color: var(--dim); }
@@ -176,7 +179,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
 /* 사건 화면 */
 .case-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
   margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.case-tags { display: flex; gap: 14px; margin-bottom: 6px; }
+.case-tags { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-bottom: 6px; }
 .tag { font-size: 12px; font-weight: 700; color: var(--neon); }
 .tag::before { content: "#"; color: var(--dim); }
 .tag:empty { display: none; }
@@ -311,7 +314,10 @@ table.jt th { font-size: 12px; color: var(--muted); font-weight: 700; }
 /* 사전 */
 #dict-search { margin: 8px 0 18px; font-size: 15px; }
 .dict-item { padding: 14px 0; border-bottom: 1px solid var(--line); }
-.dict-item .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dict-item .head { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dict-item .head::-webkit-details-marker { display: none; }
+.dict-item .head::before { content: "+"; font-family: var(--mono); color: var(--neon); width: 1ch; }
+.dict-item[open] .head::before { content: "-"; }
 .dict-item .type { font-family: var(--mono); font-weight: 700; color: var(--bad); }
 .dict-item .needle { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .dict-item .title { font-weight: 700; color: #fff; font-family: var(--sans); }
@@ -352,7 +358,7 @@ table.jt th { font-size: 12px; color: var(--muted); font-weight: 700; }
 body.practice .brown-box, body.practice #clue-panel { display: none; }
 
 /* ── 낱말 뜻 보기 ── */
-.gl { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer;
+.gl { cursor: pointer;
   text-decoration: underline dotted; text-decoration-color: var(--cyan); text-underline-offset: 4px; }
 .gl:hover, .gl:focus-visible { color: var(--cyan); outline: none; }
 body.gloss-new .gl { animation: glowGl 1.6s ease-in-out 3; }
@@ -370,7 +376,7 @@ h4 i { font-style: normal; font-family: var(--sans); font-weight: 500; letter-sp
 .how-step em { display: block; font-style: normal; font-family: var(--sans); font-size: 14px; color: var(--neon); }
 
 /* ── 해커 놀이터 ── */
-body.hack-mode .topbar, body.hack-mode .foot, body.hack-mode .engine-status { display: none; }
+body.hack-mode .topbar, body.hack-mode .foot, body.hack-mode .engine-status, body.hack-mode .in-app { display: none; }
 body.hack-mode main { max-width: none; padding: 0; }
 #view-hack { position: fixed; inset: 0; z-index: 30; background: #000; overflow: hidden; }
 #view-hack.active { display: block; }
@@ -488,14 +494,15 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .mat-week input { width: 2.6em; font: inherit; color: var(--neon); background: none; border: none; border-bottom: 2px solid var(--neon); text-align: center; border-radius: 0; }
 .mat-week input:focus { outline: none; box-shadow: 0 6px 10px -6px var(--neon); }
 .mat-name { color: #fff; font-family: var(--sans); font-weight: 700; overflow-wrap: anywhere; }
-.snip { padding: 6px 0; }
+.snip-row { display: flex; gap: 8px; }
+.snip-row > input[type=checkbox] { margin-top: 7px; }
+.snip { flex: 1; min-width: 0; padding: 6px 0; }
 .snip summary { cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .snip summary::-webkit-details-marker { display: none; }
 .snip summary::before { content: "▸ "; color: var(--dim); }
 .snip[open] summary::before { content: "▾ "; }
-.snip summary input { vertical-align: -1px; margin-right: 6px; }
 .more-concepts { margin: 0 0 22px; }
-.more-concepts summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
+.more-concepts summary, .team-compare summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
 .snip summary code { font-family: var(--mono); color: var(--code-ink); }
 .snip-state { font-family: var(--sans); font-weight: 700; font-size: 13px; }
 .snip.ok .snip-state { color: var(--neon); }
@@ -511,6 +518,8 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .week-what { font-family: var(--sans); color: #fff; }
 .week-prog { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .week-prog.all { color: var(--neon); }
+.class-sample { margin-top: 32px; }
+.class-sample p { margin: 8px 0 0; font-size: 13.5px; }
 #class-weeks { margin-top: 36px; }
 .wk { margin: 34px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
 .tick { color: var(--neon); text-shadow: var(--neon-glow); }
@@ -528,7 +537,7 @@ body.hack-mode .mute-btn { bottom: 8px; }
 @media (max-width: 900px) {
   .week-row { grid-template-columns: 68px 1fr; gap: 2px 12px; }
   .week-prog { grid-column: 2; }
-  .snip-code, .concept .ex { font-size: 13px; }
+  .concept .ex { font-size: 13px; }
   .snip-tabs .btn { white-space: normal; text-align: left; }
 }
 
@@ -586,6 +595,8 @@ a:focus-visible, .card:focus-visible, .wanted:focus-visible, .topic:focus-visibl
 .topic.on { color: var(--neon); font-weight: 700; box-shadow: 0 2px 0 var(--neon); }
 .pr-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: start; scroll-margin-top: 80px; }
 .pr-grid .label:first-child { margin-top: 0; }
+/* 긴 코드 한 줄이 칸을 넓혀서 화면 전체를 옆으로 밀지 않게 (코드 칸 안에서만 밀린다) */
+.pr-grid > *, .case-grid > *, .maker-grid > *, .compare > *, .hero > *, .cam-body > *, .week-row > *, .cam-var > * { min-width: 0; }
 .pr-answer { border: none; border-left: 2px solid var(--line); padding: 4px 0 4px 14px; font-size: 15.5px; line-height: 1.7; min-height: 130px; }
 .pr-answer { resize: none; }
 #pr-result { margin-top: 18px; }
@@ -657,7 +668,7 @@ body.cctv-on { overflow: hidden; }
   body.menu-open .menu a { font-size: 19px; padding: 13px 0; font-family: var(--sans); font-weight: 700; color: var(--ink); }
   body.menu-open .menu a.active { color: var(--neon); }
   .btn { padding: 9px 0; }
-  .brown-box { position: sticky; top: 56px; z-index: 5; margin: 0 -16px; padding: 8px 16px 10px; width: auto !important; background: var(--bg); box-shadow: 0 12px 14px -6px var(--bg); }
+  .brown-box { position: sticky; top: 56px; z-index: 5; margin: 0 -16px; padding: 8px 16px 10px; width: calc(100% + 32px) !important; max-width: none !important; background: var(--bg); box-shadow: 0 12px 14px -6px var(--bg); }
   .brown-box img { width: 50px; height: 50px; margin: 0; }
   .brown-box .bubble { font-size: 14px; line-height: 1.55; max-height: 8.6em; overflow-y: auto; }
   .brown-box .bubble::before { display: none; }
@@ -729,13 +740,13 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 }
 .face { width: 20px; height: 20px; object-fit: contain; vertical-align: -4px; margin-right: 2px; }
 /* 에러 사전 예시 */
-.dict-ex { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 40px; margin: 10px 0 6px; }
+.dict-ex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 40px; margin: 10px 0 6px; }
 .dict-ex .label { margin: 4px 0; }
 .dict-ex .code-view { font-size: 14px; }
 .dict-ex .code-line { cursor: default; border-left: 2px solid transparent; }
 .dict-ex .code-line.bad { border-left-color: var(--bad); background: linear-gradient(90deg, rgba(255, 79, 94, .12), transparent 80%); }
 .dict-ex .code-line.good { border-left-color: var(--neon); background: linear-gradient(90deg, rgba(57, 255, 122, .1), transparent 80%); }
-@media (max-width: 700px) { .dict-ex { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .dict-ex { grid-template-columns: minmax(0, 1fr); } }
 
 /* 합동 수사 */
 .team-code { font: 700 52px/1.2 var(--mono); letter-spacing: .12em; color: var(--neon); text-shadow: var(--neon-glow); margin: 8px 0; }
@@ -747,3 +758,37 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 .team-list li { display: flex; flex-wrap: wrap; gap: 2px 18px; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); font-family: var(--sans); }
 #team-join { background: none; color: #fff; border: none; border-bottom: 1px solid var(--dim); font: 700 16px var(--mono); padding: 6px 2px; width: 11ch; text-transform: uppercase; }
 #team-join::placeholder { font-weight: 400; color: var(--dim); text-transform: none; }
+
+/* 휴대폰을 옆으로 눕혔을 때: 세로가 짧으니 브라운과 여백을 줄이고 두 칸으로 나눈다 */
+@media (min-width: 480px) and (max-width: 960px) and (max-height: 480px) and (orientation: landscape) {
+  .topbar { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+  .hero { grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; }
+  .hero-duck-wrap { order: 0; }
+  .hero-duck { width: 140px; height: 140px; }
+  .boot { display: none; }
+  .hero-actions { margin-top: 12px; }
+  .brown-box { position: static; }
+  .cctv { padding: 6px 16px; }
+  .cam-top { padding-bottom: 6px; }
+  .cam-body { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; padding: 6px 0; }
+  #cam-code { max-height: none; }
+  .cam-brown { min-height: 0; }
+  .cam-ctrl { padding-top: 2px; }
+}
+.team-compare { margin-top: 34px; }
+#team-records { width: 100%; }
+@media (max-width: 700px) { .team-list li { flex-direction: column; } }
+/* 글자가 16px보다 작은 입력칸을 누르면 아이폰·아이패드가 화면을 확대해 버린다 */
+@media (pointer: coarse) {
+  .hl, .gutter, .editor textarea, .pr-answer, .small-area, input[type=text], input[type=search], #dict-search, .hack-line input, .share input, .mat-week input, .snip-code, .ex-start select, select { font-size: 16px; }
+}
+
+/* 아주 좁은 휴대폰(320px 안팎)에서도 머리글이 한 줄에 들어오게 */
+@media (max-width: 350px) {
+  .brand { gap: 6px; letter-spacing: -.03em; }
+  .brand > span:last-child { font-size: 12.5px; white-space: nowrap; }
+  .brand img { width: 32px; height: 32px; }
+}
+@media (max-width: 310px) { .brand > span:last-child { font-size: 11.5px; } .brand .prompt { display: none; } }
+@media (max-width: 265px) { .brand > span:last-child { white-space: normal; } }
+@media (max-width: 265px) { .btn { white-space: normal; text-align: left; } }

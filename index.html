@@ -2,10 +2,13 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <!-- 화면에 끼어든 스크립트는 실행하지 않는다. 아래 <script>를 고치면 sha256도 바꿔야 한다. -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval' 'sha256-6QpsCYn/ROcfr1dRSUDGMI6trouzAgKpd043YaBrmFo='; object-src 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트. 설치도 가입도 없어요.">
   <meta name="theme-color" content="#050806">
+  <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:title" content="탐정 도일남의 버그 사무소">
@@ -18,8 +21,15 @@
   <link rel="icon" href="assets/brown-small.png">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="preload" href="data/programs.json" as="fetch" crossorigin="anonymous">
+  <link rel="preload" href="data/engine.json" as="fetch" crossorigin="anonymous">
+  <script>
+    // 처음 온 사람이 누를 첫 사건은 글꼴보다 먼저 받아 둔다
+    try { if (!localStorage.getItem("bug-detective-office-v1")) document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "fetch", crossOrigin: "anonymous", href: "data/cases/receipt.json" })); } catch { /* 저장 공간이 막힌 브라우저 */ }
+  </script>
+  <!-- 글꼴 목록은 커서, 첫 화면을 막지 않도록 뒤에서 받는다 -->
+  <link id="fonts" rel="stylesheet" href="vendor/fonts/fonts.css" media="print">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -41,7 +51,16 @@
     </nav>
   </header>
 
-  <div id="engine-status" class="engine-status">파이썬 준비 중… 사건은 먼저 시작해도 돼요</div>
+  <div id="engine-status" role="status" class="engine-status">파이썬 준비 중… 사건은 먼저 시작해도 돼요</div>
+  <div id="load-fail" class="in-app hidden" role="alert">
+    <p>사건 파일을 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 연결되면 저절로 다시 불러와요.</p>
+    <button class="btn small" data-action="reload">다시 불러오기</button>
+  </div>
+  <div id="in-app" class="in-app hidden">
+    <p>카카오톡 안에서 열렸어요. 여기서 푼 기록은 이 창에만 남고, 백업 파일도 저장되지 않을 수 있어요.</p>
+    <button class="btn small" data-action="open-outside">크롬·사파리로 열기</button><button class="btn small ghost" data-action="stay-inside">그냥 여기서 하기</button>
+    <p class="note hidden" id="in-app-help">열리지 않으면 화면 구석의 메뉴(⋮ 또는 공유 버튼)에서 <b>다른 브라우저로 열기</b>를 눌러 주세요.</p>
+  </div>
 
   <main id="main" tabindex="-1">
     <!-- 홈 -->
@@ -68,7 +87,7 @@
           </div>
         </div>
         <div class="hero-duck-wrap">
-          <img class="hero-duck duck" src="assets/brown.png" alt="고무오리 조수 브라운">
+          <img class="hero-duck duck" src="assets/brown.webp" alt="고무오리 조수 브라운">
           <span class="duck-tag">조수 브라운 · online</span>
         </div>
       </div>
@@ -87,7 +106,7 @@
 
     <!-- 사건 고르기 -->
     <section id="view-cases" class="view">
-      <h2>사건 받기</h2>
+      <h2 aria-level="1">사건 받기</h2>
       <p class="sub">위에서부터 차례로 풀면 배우는 순서와 같아요. 개념마다 두 개씩 풀면 다음으로 넘어가고, 같은 코드도 풀 때마다 다른 곳이 고장 나 있어요.</p>
       <div class="concept-actions">
         <button class="btn primary" data-action="random-case">아무 사건이나 받기</button>
@@ -95,13 +114,13 @@
         <button class="btn" data-nav="team">여럿이 합동 수사</button>
       </div>
       <div id="program-list"></div>
-      <h3 id="my-files-title" class="hidden">내가 만든 사건 파일</h3>
+      <h3 aria-level="2" id="my-files-title" class="hidden">내가 만든 사건 파일</h3>
       <div id="my-program-list" class="card-grid"></div>
     </section>
 
     <!-- 합동 수사 -->
     <section id="view-team" class="view">
-      <h2>합동 수사</h2>
+      <h2 aria-level="1">합동 수사</h2>
       <div id="team-body"></div>
     </section>
 
@@ -110,7 +129,7 @@
       <div class="case-head">
         <div>
           <div class="case-tags"><span id="case-concept" class="tag"></span><span id="case-level" class="tag"></span></div>
-          <h2 id="case-title"></h2>
+          <h2 id="case-title" aria-level="1"></h2>
         </div>
         <ol class="steps" id="case-steps">
           <li data-step="1"><span>접수</span><small>문제 읽기</small></li><li data-step="2"><span>조사</span><small>실행해 보기</small></li><li data-step="3"><span>지목</span><small>틀린 줄 고르기</small></li><li data-step="4"><span>동기</span><small>이유 고르기</small></li><li data-step="5"><span>체포</span><small>고쳐서 실행</small></li>
@@ -121,11 +140,11 @@
         <div class="case-left">
           <div class="brown-box">
             <img class="duck" src="assets/brown-small.png" alt="브라운">
-            <div class="bubble" id="brown-say" aria-hidden="true"></div>
+            <div class="bubble" id="brown-say"></div>
             <div class="sr" id="brown-live" aria-live="polite"></div>
           </div>
           <div class="panel" id="request-panel">
-            <h4>의뢰서 <i>문제 설명</i></h4>
+            <h4 aria-level="2">의뢰서 <i>문제 설명</i></h4>
             <p id="case-story"></p>
             <div id="expected-wrap" class="hidden">
               <div class="label">원래 나와야 할 결과</div>
@@ -133,7 +152,7 @@
             </div>
           </div>
           <div class="panel" id="clue-panel">
-            <h4>단서함 <i>힌트</i></h4>
+            <h4 aria-level="2">단서함 <i>힌트</i></h4>
             <div id="clue-list"></div>
             <button class="btn small" data-action="clue" id="btn-clue">브라운, 단서 줘!</button>
           </div>
@@ -151,7 +170,7 @@
             <div id="editor-wrap" class="hidden">
               <div class="editor">
                 <pre class="gutter" id="editor-gutter"></pre>
-                <textarea id="editor" aria-label="고칠 코드" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+                <textarea id="editor" aria-label="고칠 코드" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off"></textarea>
               </div>
               <div class="editor-actions">
                 <button class="btn primary" data-action="check-fix">▶ 고친 코드 실행하기</button>
@@ -161,11 +180,11 @@
             </div>
           </div>
           <div class="panel" id="scene-panel">
-            <h4>현장 기록 <i>실행 결과</i></h4>
+            <h4 aria-level="2">현장 기록 <i>실행 결과</i></h4>
             <div id="scene"><p class="muted">아직 실행하지 않았어요. 실행 버튼을 눌러 조사를 시작해요.</p></div>
           </div>
           <div class="panel hidden" id="motive-panel">
-            <h4>동기 밝히기 <i>이 줄은 왜 틀렸을까요?</i></h4>
+            <h4 aria-level="2">동기 밝히기 <i>이 줄은 왜 틀렸을까요?</i></h4>
             <div id="motive-options" class="options"></div>
           </div>
           <div class="panel hidden solved" id="solved-panel"></div>
@@ -175,7 +194,7 @@
 
     <!-- 결과 맞히기 -->
     <section id="view-predict" class="view">
-      <h2>결과 맞히기</h2>
+      <h2 aria-level="1">결과 맞히기</h2>
       <p class="sub">실행하지 않고 눈으로만 읽어서, 화면에 나올 결과를 <b>한 글자까지 똑같이</b> 써 보세요. 시험 직전에 하기 좋아요.</p>
       <div id="exam" class="hidden"></div>
       <div id="pr-practice">
@@ -188,7 +207,7 @@
         </div>
         <div>
           <label class="label" for="pr-answer">화면에 나올 결과</label>
-          <textarea id="pr-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
+          <textarea id="pr-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
           <label class="pr-err"><input type="checkbox" id="pr-error"> <span>여기까지 나온 뒤에 <b>에러</b>가 나서 멈춰요</span></label>
           <div class="editor-actions" id="pr-check">
             <button class="btn primary" data-pr="check">답 맞춰 보기</button>
@@ -207,18 +226,22 @@
     <!-- 수업 자료로 공부 -->
     <section id="view-class" class="view">
       <div id="class-home">
-        <h2>수업 자료로 공부</h2>
+        <h2 aria-level="1">수업 자료로 공부</h2>
         <p class="sub">교수님 자료를 넣으면 그 안의 코드와 개념을 찾아서 <b>주차별 공부</b>를 만들어요.
           개념 보기 → 수업 코드 실행 → 사건 풀기 → 지난주 복습 순서예요.</p>
         <div class="dropzone" id="class-dropzone">
           <button class="btn primary" data-action="class-pick">자료 넣기</button>
-          <p>PDF, PPTX, 사진·캡처, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
+          <p>PDF, PPTX, 워드(.docx), 한글(.hwpx), 사진·캡처, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
           <p class="muted">파일은 이 기기 안에서만 읽고 어디로도 보내지 않아요. 원본은 저장하지 않고, 찾은 코드와 개념 이름만 이 브라우저에 남겨요.</p>
-          <input type="file" id="class-file" multiple hidden accept=".pdf,.pptx,.ppt,.ipynb,.py,image/*">
+          <input type="file" id="class-file" multiple hidden accept=".pdf,.pptx,.docx,.hwpx,.hwp,.doc,.ppt,.ipynb,.py,image/*">
+        </div>
+        <div id="class-sample" class="class-sample">
+          <button class="btn" data-action="class-sample">예시 자료로 해 보기</button>
+          <p class="muted">지금 자료가 없으면, 브라운이 만든 짧은 실습 파일로 먼저 해 보세요.</p>
         </div>
         <div id="class-msg" aria-live="polite"></div>
         <div id="class-review" class="hidden">
-          <h3>이렇게 찾았어요</h3>
+          <h3 aria-level="2">이렇게 찾았어요</h3>
           <p class="sub">주차 숫자만 맞는지 보고 저장하면 돼요. 코드를 눌러 펼치면 고칠 수도 있어요.</p>
           <div id="class-review-list"></div>
           <button class="btn primary" data-action="class-save">이대로 공부 시작</button>
@@ -230,7 +253,7 @@
 
     <!-- 내 코드로 사건 만들기 -->
     <section id="view-maker" class="view">
-      <h2>내 코드로 사건 만들기</h2>
+      <h2 aria-level="1">내 코드로 사건 만들기</h2>
       <p class="sub">수업 PPT나 실습에서 받은, <b>제대로 돌아가는 코드</b>를 붙여 넣으세요.
         브라운이 먼저 실행해서 정답을 기억해 두고, 코드에 들어 있는 문법에 맞는 실수를 몰래 심어 사건을 만들어요.
         붙여 넣은 코드는 이 브라우저 안에서만 쓰이고 어디로도 보내지 않아요.</p>
@@ -241,7 +264,7 @@
           <label class="label" for="maker-code">정상 코드</label>
           <div class="editor tall">
             <pre class="gutter" id="maker-gutter"></pre>
-            <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
+            <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
           </div>
           <div id="maker-warn" class="warn hidden"></div>
           <label class="label" for="maker-inputs">예시 입력 (input()이 있을 때만, 한 줄에 하나씩)</label>
@@ -254,7 +277,7 @@
         </div>
         <div>
           <div class="panel" id="maker-result">
-            <h4>만들어진 사건</h4>
+            <h4 aria-level="2">만들어진 사건</h4>
             <p class="muted">코드를 넣고 <b>사건 만들기</b>를 눌러 주세요.</p>
           </div>
         </div>
@@ -263,7 +286,7 @@
 
     <!-- 수사 일지 -->
     <section id="view-journal" class="view">
-      <h2>수사 일지</h2>
+      <h2 aria-level="1">수사 일지</h2>
       <p class="sub">탐정 도일남이 지금까지 해결한 사건 기록이에요. 이 기록은 이 브라우저에만 저장돼요.</p>
       <p class="rank" id="journal-rank"></p>
       <div id="journal-summary" class="stats"></div>
@@ -274,13 +297,14 @@
         <button class="btn" data-action="share-card">그림으로 저장</button>
         <button class="btn ghost" data-action="reset-journal">기록 지우기</button>
       </div>
-      <h3 class="wanted-title">현상수배 명단 <span class="muted" id="wanted-count"></span></h3>
+      <h3 aria-level="2" class="wanted-title">현상수배 명단 <span class="muted" id="wanted-count"></span></h3>
       <p class="sub">초보자가 자주 만나는 버그들이에요. 하나를 누르면 그 버그가 숨은 사건이 나와요.</p>
       <div id="wanted" class="wanted-grid"></div>
       <div class="backup">
-        <h4>기록 백업</h4>
+        <h4 aria-level="2">기록 백업</h4>
         <p class="note">기록은 이 기기의 이 브라우저에만 저장돼요. 사용 기록을 지우거나, 다른 기기·브라우저로 옮길 때는
           백업 파일을 저장해 두었다가 불러오세요. 내가 만든 사건 파일, 주차별 공부, 수사 일지, 만난 에러가 모두 들어 있어요.</p>
+        <p class="note hidden" id="ios-note"><b>아이폰·아이패드라면</b> 사파리가 일주일 동안 열지 않은 사이트의 기록을 지울 수 있어요. 오래 쉬기 전에는 백업 파일을 저장해 두세요.</p>
         <div class="journal-actions">
           <button class="btn" data-action="backup-save">백업 파일 저장</button>
           <button class="btn" data-action="backup-load">백업 불러오기</button>
@@ -292,11 +316,11 @@
 
     <!-- 에러 사전 -->
     <section id="view-dictionary" class="view">
-      <h2>에러 사전</h2>
-      <p class="sub">파이썬 에러 메시지를 한국어로 풀어 둔 사전이에요. 사건에서 만난 에러는 <span class="met-dot"></span> 표시가 붙어요.</p>
-      <input id="dict-search" type="search" aria-label="에러 검색" placeholder="에러 메시지를 붙여 넣거나 검색해 보세요 (예: expected ':')">
+      <h2 aria-level="1">에러 사전</h2>
+      <p class="sub">파이썬 에러 메시지를 한국어로 풀어 둔 사전이에요. 사건에서 만난 에러는 <span class="met-dot"></span> 표시가 붙어요. 제목을 누르면 풀이와 예시 코드가 나와요.</p>
+      <input id="dict-search" type="search" aria-label="에러 검색" placeholder="에러 메시지를 여기에 붙여 넣어요">
       <div id="dict-list"></div>
-      <h3 class="terms-title">낱말 풀이</h3>
+      <h3 aria-level="2" class="terms-title">낱말 풀이</h3>
       <p class="sub">코딩 낱말과 이 사무소에서 쓰는 탐정 말을 쉽게 풀었어요. 다른 화면에서도 점선 밑줄이 있는 낱말을 누르면 뜻이 나와요.</p>
       <div id="term-list"></div>
     </section>
@@ -310,9 +334,9 @@
           <span>아무 키나 마구 쳐 보세요 · <b>help</b> 입력 · <a href="#home" data-nav="home">[ESC] 나가기</a></span>
         </div>
         <div class="hack-out" id="hack-out"></div>
-        <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="명령어 입력"></label>
+        <label class="hack-line"><span class="ps">root@bug-office:~#</span><input id="hack-in" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="명령어 입력"></label>
       </div>
-      <img class="hack-duck duck" id="hack-duck" src="assets/brown.png" alt="브라운">
+      <img class="hack-duck duck" id="hack-duck" src="assets/brown.webp" alt="브라운">
       <div class="hack-alert" id="hack-alert"></div>
     </section>
   </main>
@@ -320,9 +344,9 @@
   <!-- 처음 방문: 연습부터 할지 고르기 -->
   <div class="tour hidden" id="tour" role="dialog" aria-modal="true" aria-label="처음 오셨나요?">
     <div class="tour-inner">
-      <img class="tour-duck duck" src="assets/brown.png" alt="브라운">
+      <img class="tour-duck duck" src="assets/brown.webp" alt="브라운">
       <div>
-        <h3>안녕하세요, 브라운이에요!</h3>
+        <h3 aria-level="2">안녕하세요, 브라운이에요!</h3>
         <div class="tour-body" id="tour-body"></div>
         <div class="tour-choice">
           <button class="btn primary" data-action="practice" id="tour-first">코딩이 처음이에요</button>
@@ -354,7 +378,7 @@
     <div class="cam-top"><span class="rec">REC</span> <b>CCTV</b> <span class="muted" id="cam-title"></span>
       <span class="cam-count" id="cam-count"></span><button class="btn small" id="cam-close" data-cam="close">닫기</button></div>
     <div class="cam-body">
-      <div class="code-view" id="cam-code"></div>
+      <div class="code-view" id="cam-code" tabindex="0" role="region" aria-label="CCTV로 보는 코드"></div>
       <div class="cam-side">
         <div class="cam-brown"><img src="assets/brown-small.png" alt=""><div class="bubble" id="cam-say" aria-live="polite"></div></div>
         <div id="cam-vars"></div>
@@ -368,6 +392,7 @@
       <button class="btn primary" data-cam="next" id="cam-next">다음 줄</button>
       <button class="btn" data-cam="play" id="cam-play">▶ 자동 재생</button>
       <button class="btn ghost" data-cam="first">처음으로</button>
+      <button class="btn ghost hidden" data-cam="key" id="cam-key"></button>
     </div>
   </div>
 
@@ -380,17 +405,17 @@
     <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
-  <script src="quack.js?v=16"></script>
-  <script src="glossary.js?v=16"></script>
-  <script src="highlight.js?v=16"></script>
-  <script src="app.js?v=16"></script>
-  <script src="cctv.js?v=16"></script>
-  <script src="predict.js?v=16"></script>
-  <script src="exam.js?v=16"></script>
-  <script src="team.js?v=16"></script>
-  <script src="concepts.js?v=16"></script>
-  <script src="class-extract.js?v=16"></script>
-  <script src="class.js?v=16"></script>
-  <script src="extras.js?v=16"></script>
+  <script src="quack.js?v=17"></script>
+  <script src="glossary.js?v=17"></script>
+  <script src="highlight.js?v=17"></script>
+  <script src="app.js?v=17"></script>
+  <script src="cctv.js?v=17"></script>
+  <script src="predict.js?v=17"></script>
+  <script src="exam.js?v=17"></script>
+  <script src="team.js?v=17"></script>
+  <script src="concepts.js?v=17"></script>
+  <script src="class-extract.js?v=17"></script>
+  <script src="class.js?v=17"></script>
+  <script src="extras.js?v=17"></script>
 </body>
 </html>

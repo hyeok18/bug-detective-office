@@ -13,7 +13,7 @@ function openTour() {
 }
 function closeTour() {
   $("#tour").classList.add("hidden");
-  localStorage.setItem(TOUR_KEY, "1");
+  keep.set(TOUR_KEY, "1");
 }
 
 // 엔진을 기다리지 않고 바로 시작하도록, 실행 결과를 미리 적어 둔 가장 쉬운 사건.
@@ -131,7 +131,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if (!localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
+  if ($("#in-app").classList.contains("hidden") && !keep.get(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
@@ -370,15 +370,14 @@ async function runHackCommand(raw) {
   // 파이썬처럼 보이면 진짜로 실행한다.
   if (/^(print|for |while |if |import |def |[a-zA-Z_]\w*\s*=[^=]|\d+\s*[-+*/%])/.test(line) || /\bprint\(/.test(line)) {
     try {
-      await engine.ready;
       const r = await engine.call({ action: "run", code: line.replace(/;\s*/g, "\n"), inputs: [] }, 8000);
       if (r.output) hOut(hEsc(r.output.replace(/\n$/, "")), "w");
       if (r.error) {
         hOut(hEsc(r.error.text || r.error.type + ": " + r.error.message), "r");
-        if (r.explain) brownSays(r.explain.title);
+        if (r.explain) brownSays(r.explain.title + (r.error.near ? ". " + r.explain.body : ""));
       }
       if (!r.output && !r.error) hOut("(출력 없음. print()로 보여 달라고 해 보세요)", "d");
-    } catch { hOut("파이썬 엔진이 아직 준비 중이에요.", "r"); }
+    } catch (e) { hOut(whyStopped(e, "실행이 끝나지 않아서 멈췄어요."), "r"); }
     return;
   }
   const [cmd, ...rest] = line.split(/\s+/);
@@ -448,7 +447,7 @@ function hackLeave() {
 // ------------------------------------------------------------------
 let audioCtx = null;
 const MUTE_KEY = "bug-detective-office-muted";
-let muted = localStorage.getItem(MUTE_KEY) === "1";
+let muted = keep.get(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
   b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
@@ -456,7 +455,7 @@ function renderMute() {
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
 }
-$("#mute-btn").addEventListener("click", () => { muted = !muted; localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
+$("#mute-btn").addEventListener("click", () => { muted = !muted; keep.set(MUTE_KEY, muted ? "1" : "0"); renderMute(); });
 renderMute();
 // 사이트에서 쓰는 꽥 소리 (quack.js 의 QUACK_PRESETS 중 하나)
 const QUACK_DEFAULT = "R4";
@@ -586,3 +585,16 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 없어도 사이트는 그대로 된다 */ }));
 }
+
+// 아이폰·아이패드(아이패드는 맥이라고 말한다)에서만 기록이 지워질 수 있다고 알린다
+if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) $("#ios-note").classList.remove("hidden");
+
+// 단체방의 링크를 누르면 카카오톡 안의 브라우저로 열린다. 크롬·사파리와 저장 공간이 달라 기록이 갈라지니 먼저 알려 준다.
+if (/KAKAOTALK/i.test(navigator.userAgent) && !keep.get("bdo-stay-inside", "sessionStorage")) $("#in-app").classList.remove("hidden");
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-action]")?.dataset.action;
+  if (a === "open-outside") {
+    location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+    setTimeout(() => $("#in-app-help").classList.remove("hidden"), 1200);
+  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); if (!keep.get(TOUR_KEY) && location.hash.length < 2) openTour(); }
+});

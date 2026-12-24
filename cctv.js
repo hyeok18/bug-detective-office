@@ -5,7 +5,7 @@
 const cctv = { data: null, code: "", i: 0, timer: 0, opener: null };
 const camOpen = () => !$("#cctv").classList.contains("hidden");
 
-async function openCctv({ code, inputs = [], files = {}, title = "" }) {
+async function openCctv({ code, inputs = [], files = {}, title = "", expected = null }) {
   cctv.opener = document.activeElement;
   cctv.code = code.replace(/\n+$/, "");
   cctv.data = null;
@@ -20,7 +20,7 @@ async function openCctv({ code, inputs = [], files = {}, title = "" }) {
   $("#cam-close").focus();
   let r;
   try { r = await engine.call({ action: "trace", code: cctv.code + "\n", inputs, files }, 15000); }
-  catch { camSay("실행이 너무 오래 걸려서 녹화하지 못했어요."); return; }
+  catch (e) { camSay(whyStopped(e, "실행이 너무 오래 걸려서 녹화하지 못했어요.")); return; }
   if (!camOpen()) return;
   if (!r.steps.length) {
     camSay(r.error
@@ -32,7 +32,20 @@ async function openCctv({ code, inputs = [], files = {}, title = "" }) {
   cctv.data = r;
   $("#cctv").classList.add("playable");
   $("#cam-range").max = r.steps.length - 1;
+  cctv.key = keyScene(r, expected);
+  $("#cam-key").textContent = r.error ? "에러 난 장면으로" : "결과가 달라지는 장면으로";
+  $("#cam-key").classList.toggle("hidden", cctv.key < 1);
   camShow(0);
+}
+
+// 바로 가 볼 만한 장면: 에러가 난 줄, 또는 화면에 나온 글이 원래 결과와 처음 달라지는 줄. 없으면 -1.
+function keyScene({ steps, error, output, cut }, expected) {
+  if (error) return cut || !error.line ? -1 : steps.findLastIndex((s) => !s.end && s.line === error.line);
+  if (expected === null || cut || firstDiff(expected, output) < 0) return -1;
+  let d = 0;
+  while (d < output.length && output[d] === expected[d]) d++;
+  const seen = steps.findIndex((s) => s.out > d);
+  return seen < 0 ? steps.length - 1 : seen - 1;     // 끝까지 다르지 않으면 뒤가 모자란 것
 }
 
 // 브라운의 말: `코드` 부분만 코드 글꼴로
@@ -101,7 +114,7 @@ document.addEventListener("click", (e) => {
   if (a === "close") closeCctv();
   else if (!cctv.data) return;
   else if (a === "play") camPlay();
-  else { camStop(); camShow(a === "next" ? cctv.i + 1 : a === "prev" ? cctv.i - 1 : 0); }
+  else { camStop(); camShow(a === "next" ? cctv.i + 1 : a === "prev" ? cctv.i - 1 : a === "key" ? cctv.key : 0); }
 });
 $("#cam-range").addEventListener("input", (e) => { camStop(); camShow(Number(e.target.value)); });
 document.addEventListener("keydown", (e) => {

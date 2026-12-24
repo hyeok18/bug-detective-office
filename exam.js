@@ -62,7 +62,7 @@ function renderExamQuestion() {
     <div class="ex-bar" aria-hidden="true">${e.keys.map((_, i) => `<i class="${i < e.at ? "on" : i === e.at ? "now" : ""}"></i>`).join("")}</div>
     <div class="pr-grid"><div><div class="case-tags"><span class="tag">${esc(q.concept)}</span></div><div class="code-view">${codeHTML(q.code)}</div></div>
     <div><label class="label" for="ex-answer">화면에 나올 결과</label>
-      <textarea id="ex-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="모르면 비워 두고 넘어가요">${esc(draft.text)}</textarea>
+      <textarea id="ex-answer" class="small-area pr-answer" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="모르면 비워 두고 넘어가요">${esc(draft.text)}</textarea>
       <label class="pr-err"><input type="checkbox" id="ex-error"${draft.error ? " checked" : ""}> <span>여기까지 나온 뒤에 <b>에러</b>가 나서 멈춰요</span></label>
       <div class="editor-actions"><button class="btn primary" data-ex="next">${e.at + 1 === n ? "답안 내기" : "다음 문제"}</button>
         ${e.at ? '<button class="btn ghost" data-ex="prev">이전 문제</button>' : ""}</div></div></div>`;
@@ -104,9 +104,11 @@ function renderExamResult() {
       <button class="btn${wrong.length ? "" : " primary"}" data-ex="fresh">새 시험 보기</button><button class="btn ghost" data-ex="close">결과 맞히기로 돌아가기</button></div>
     ${e.keys.map((k, i) => {
       const q = quizOf(k), a = e.answers[i] || { text: "", error: false }, good = e.right[i];
+      const why = !good && (a.text.trim() || a.error) ? whyWrong(tidy(q.output), tidy(straight(a.text)), q, a.error, true) : "";
       return `<details class="ex-item${good ? "" : " no"}"${good ? "" : " open"}><summary><span class="mark">${good ? "O" : "X"}</span> ${i + 1}번 <span class="muted">${esc(q.concept)}</span></summary>
         <div class="pr-grid"><div class="code-view">${codeHTML(q.code)}</div><div>
           ${good ? "" : `<div class="label">내가 쓴 답</div><pre class="out mine">${esc(a.text.trimEnd() || (a.error ? "" : "(비워 둠)"))}${a.error ? `${a.text.trim() ? "\n" : ""}(에러가 나서 멈춤)` : ""}</pre>`}
+          ${why ? `<p class="warn">${why}</p>` : ""}
           <div class="label">실제 결과</div>${q.output ? `<pre class="out">${esc(q.output)}</pre>` : ""}
           ${q.error ? `<div class="errbox"><div class="en">${esc(q.error.text.replace("<사건 코드>", "코드"))}</div><div class="ko"><b>${esc(q.explain.title)}</b></div></div>` : ""}
           <p>${glossHTML(esc(q.why))}</p>
@@ -152,7 +154,7 @@ async function recordCard() {
   const halo = g.createRadialGradient(W / 2, -60, 0, W / 2, -60, 900);
   halo.addColorStop(0, "rgba(57,255,122,.13)"); halo.addColorStop(1, "rgba(57,255,122,0)");
   g.fillStyle = halo; g.fillRect(0, 0, W, H);
-  const duck = new Image(); duck.src = "assets/brown.png";
+  const duck = new Image(); duck.src = "assets/brown.webp";
   try { await duck.decode(); const s = 250 / Math.max(duck.width, duck.height); g.drawImage(duck, W - 72 - duck.width * s, 78, duck.width * s, duck.height * s); } catch { /* 그림 없이 */ }
 
   const { stats } = store.data, rank = rankInfo();

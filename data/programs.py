@@ -510,6 +510,7 @@ print("총액:", price + fee, "원")
         "code": '''star = "*"
 for i in range(1, 6):
     print(star * i)
+print("꼭대기!")
 for i in range(4, 0, -1):
     print(star * i)
 print("완성!")

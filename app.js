@@ -17,10 +17,19 @@ function weightedPick(items, weightOf) {
   return items[items.length - 1];
 }
 
+const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SMOOTH = REDUCED ? "auto" : "smooth"; // 움직임 줄이기를 켠 사람에게는 바로 이동한다
 async function loadJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + " " + r.status);
-  return r.json();
+  for (let again = 0; ; again++) { // 잠깐 끊긴 것이면 조금 뒤에는 된다
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return await r.json();
+    } catch (e) {
+      if (again === 2) throw e;
+      await new Promise((ok) => setTimeout(ok, 600 + again * 1200));
+    }
+  }
 }
 let toastTimer = 0;
 const BROWN_FACE = '<img class="face" src="assets/brown-small.png" alt="브라운:" width="20" height="20"> ';
@@ -42,38 +51,54 @@ function b64decode(b64) {
 // ------------------------------------------------------------------
 // 1. 파이썬 엔진 (Web Worker)
 // ------------------------------------------------------------------
+const OLD_BROWSER = "이 브라우저는 오래돼서 파이썬을 켤 수 없어요. 휴대폰이나 브라우저를 업데이트하거나, 최신 크롬·사파리·엣지에서 열어 주세요.";
 const engine = {
   worker: null, ready: null, seq: 0, pending: new Map(),
   start() {
     this.worker = new Worker("worker.js", { type: "module" });
-    this.worker.onerror = (ev) => setStatus("err", "파이썬 엔진을 불러오지 못했어요. 최신 크롬이나 엣지에서 열어 주세요. (" + (ev.message || "worker error") + ")");
     this.ready = new Promise((resolve, reject) => {
+      const fail = (text, why = "") => { // 다음에 부를 때 처음부터 다시 받아 본다
+        // 파일은 받았는데 브라우저가 못 읽는 경우: 인터넷 탓이 아니다
+        const old = /CompileError|LinkError|SyntaxError|is not a (function|constructor)|is not defined/.test(why) && !/network|fetch|HTTP/i.test(why);
+        if (old) text = OLD_BROWSER;
+        setStatus("err", text + " (" + why + ")");
+        this.ready = null;
+        this.worker.terminate();
+        reject(Object.assign(new Error("load"), { load: true, old }));
+      };
+      this.worker.onerror = (ev) => fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 최신 크롬이나 엣지에서 열어 주세요.", ev.message || "worker error");
       this.worker.onmessage = (ev) => {
         const m = ev.data;
         if (m.type === "ready") { resolve(); setStatus("ok"); }
-        else if (m.type === "fatal") { reject(new Error(m.message)); setStatus("err", "파이썬 엔진을 불러오지 못했어요. 새로고침해 보세요. (" + m.message + ")"); }
+        else if (m.type === "fatal") fail("파이썬 엔진을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 보세요.", m.message);
         else if (m.type === "result") {
           const p = this.pending.get(m.id);
           if (!p) return;
           this.pending.delete(m.id);
           clearTimeout(p.timer);
-          m.error ? p.reject(new Error(m.error)) : p.resolve(m.data);
+          if (m.error) { p.reject(new Error(m.error)); this.restart(); } // 파이썬 자체가 쓰러졌으니 새로 켠다
+          else p.resolve(m.data);
         }
       };
     });
+    this.ready.catch(() => { /* 부르는 쪽에서 알린다 */ });
+  },
+  restart() {
+    this.worker.terminate();
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error("restart")); }
+    this.pending.clear();
+    setStatus("load");
+    this.start();
   },
   async call(req, timeoutMs = 10000) {
+    if (!this.ready) { if (this.worker) setStatus("load"); this.start(); }
     await this.ready;
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         // 화면이 멈추지 않게 일꾼을 새로 띄운다
         this.pending.delete(id);
-        this.worker.terminate();
-        for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error("timeout")); }
-        this.pending.clear();
-        setStatus("load");
-        this.start();
+        this.restart();
         reject(new Error("timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
@@ -81,6 +106,8 @@ const engine = {
     });
   },
 };
+// 실행이 안 된 까닭: 파이썬을 못 받았으면 그렇게 말하고, 아니면 코드 이야기를 한다
+const whyStopped = (e, text) => (e.old ? OLD_BROWSER : e.load ? "파이썬을 아직 불러오지 못했어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요." : text);
 
 function setStatus(kind, text) {
   const el = $("#engine-status");
@@ -97,11 +124,28 @@ const store = {
   data: null,
   load() {
     try { this.data = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { this.data = {}; }
+    // 저장된 글이 망가졌어도 사이트는 열려야 한다. 모양이 다른 칸만 버린다.
+    const d = this.data = Object(this.data), good = (v) => v && typeof v === "object" && !Array.isArray(v);
+    for (const k of ["stats", "errorsMet", "solved", "quiz", "team"]) if (d[k] !== undefined && !good(d[k])) delete d[k];
+    for (const k of ["stats", "errorsMet", "quiz"]) for (const x in d[k]) if (!good(d[k][x])) delete d[k][x];
+    for (const x in d.stats) for (const n of ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]) d.stats[x][n] = Number(d.stats[x][n]) || 0;
+    for (const k of ["myPrograms", "history", "exams", "weeks"]) if (d[k] !== undefined) d[k] = Array.isArray(d[k]) ? d[k].filter(good) : [];
+    d.weeks = d.weeks?.filter((w) => [w.snippets, w.concepts, w.files, w.solved, w.ran].every(Array.isArray));
+    if (d.team && !Array.isArray(d.team.done)) delete d.team;
     this.data.stats ||= {}; this.data.errorsMet ||= {}; this.data.myPrograms ||= []; this.data.history ||= [];
     this.data.solved ||= {}; // 기본 사건 코드 id → 해결한 횟수
     return this;
   },
-  save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); } catch { /* 저장 공간 없음 */ } },
+  save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); this.failed = false; }
+    catch { if (!this.failed) toast("기록을 저장하지 못했어요. 브라우저의 저장 공간이 꽉 찼거나 막혀 있어요."); this.failed = true; }
+  },
+  // 다른 탭에서 푼 기록을 받아 온다. 그러지 않으면 이 탭이 저장할 때 다른 탭의 기록을 덮어쓴다.
+  sync() {
+    if (this.failed || JSON.stringify(this.data) === keep.get(STORE_KEY)) return;
+    this.load();
+    emit("synced");
+  },
   kindStat(kind) { return (this.data.stats[kind] ||= { attempts: 0, solo: 0, helped: 0, wrongPicks: 0, wrongMotives: 0 }); },
 };
 
@@ -146,12 +190,14 @@ function route() {
 // ------------------------------------------------------------------
 function programKey(p) { return p.id || ("my:" + p.title + ":" + p.code.length); }
 
+const caseFiles = {};
+const caseFile = (id) => (caseFiles[id] ||= loadJSON(`data/cases/${id}.json`).catch((e) => { delete caseFiles[id]; throw e; }));
 async function buildFor(prog) {
   const key = programKey(prog) + "|" + prog.code;
   if (state.buildCache.has(key)) return state.buildCache.get(key);
   // 기본 사건은 미리 만들어 둔 파일을 읽는다. 파이썬 엔진을 기다리지 않고 바로 시작할 수 있다.
   const res = prog.kinds
-    ? await loadJSON(`data/cases/${prog.id}.json`)
+    ? await caseFile(prog.id)
     : await engine.call({ action: "build", code: prog.code, inputs: prog.inputs || [], files: prog.files || {} }, 20000);
   state.buildCache.set(key, res);
   return res;
@@ -255,7 +301,6 @@ function showLoadingCase(prog) {
 }
 
 // 따다닥 타자 효과: HTML 태그는 그대로 두고 글자만 한 자씩 보여 준다.
-const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const typingJobs = new WeakMap();
 function typeInto(el, html, cps = 90) {
   const prev = typingJobs.get(el); if (prev) prev.stop();
@@ -409,8 +454,9 @@ function openCase(prog, c, opts = {}) {
 }
 
 function renderCode(code, marks = {}) {
-  const lines = highlightPy(code.replace(/\n$/, ""));
+  const raw = code.replace(/\n$/, "").split("\n"), lines = highlightPy(raw.join("\n"));
   const pickable = state.cur?.step === 3;
+  const focused = document.activeElement?.closest?.("#code-view .code-line")?.dataset.line; // 키보드로 고르던 자리
   $("#code-view").innerHTML = lines.map((t, i) => {
     const n = i + 1;
     const cls = ["code-line"];
@@ -418,8 +464,9 @@ function renderCode(code, marks = {}) {
     if ((marks.wrong || []).includes(n)) cls.push("wrong");
     if ((marks.culprit || []).includes(n)) cls.push("culprit");
     if ((marks.hint || []).includes(n)) cls.push("hint");
-    return `<div class="${cls.join(" ")}" data-line="${n}"${pickable ? ` role="button" tabindex="0" aria-label="${n}번째 줄 지목하기"` : ""}><span class="ln">${n}</span><span class="tx">${t || " "}</span></div>`;
+    return `<div class="${cls.join(" ")}" data-line="${n}"${pickable ? ` role="button" tabindex="0" aria-label="${n}번째 줄 지목하기: ${esc(raw[i].trim() || "빈 줄")}"` : ""}><span class="ln">${n}</span><span class="tx">${t || " "}</span></div>`;
   }).join("");
+  if (focused) $(`#code-view [data-line="${focused}"][tabindex]`)?.focus({ preventScroll: true });
 }
 
 function currentMarks() {
@@ -428,7 +475,8 @@ function currentMarks() {
 }
 
 function firstDiff(a, b) {
-  const al = a.split("\n"), bl = b.split("\n");
+  // 줄 끝의 빈칸과, 실행할 때마다 바뀌는 메모리 주소는 다른 것으로 치지 않는다 (채점과 같은 기준)
+  const [al, bl] = [a, b].map((t) => t.replace(/ at 0x[0-9a-f]+/gi, "").split("\n").map((l) => l.trimEnd()));
   for (let i = 0; i < Math.max(al.length, bl.length); i++) if (al[i] !== bl[i]) return i;
   return -1;
 }
@@ -483,7 +531,7 @@ async function runCase(quiet = false) {
     const lead = c.error
       ? "에러가 났어요! 빨갛게 표시된 줄은 파이썬이 문제를 <b>발견한</b> 곳이에요. 진짜 틀린 줄(범인)은 그 줄일 수도, 그보다 위에 있는 줄일 수도 있어요."
       : "에러는 없는데 결과가 달라요. 나와야 할 결과와 실제 결과를 비교해 보세요.";
-    if (COARSE && !quiet && !cur.practice) $("#scene-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (COARSE && !quiet && !cur.practice) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "nearest" });
     say(lead + "<br>틀렸다고 생각하는 줄을 <b>코드에서 눌러</b> 주세요.");
   }
 }
@@ -536,7 +584,7 @@ async function showMotives() {
   $("#motive-panel").classList.remove("hidden");
   $("#motive-options").innerHTML = cur.motives.map((m, i) =>
     `<button class="option" data-motive="${i}">${esc(m.text)}</button>`).join("");
-  $("#motive-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  $("#motive-panel").scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 
 function chooseMotive(i) {
@@ -569,7 +617,7 @@ function goArrest(message) {
   renderCode(cur.c.code, currentMarks());
   say(message);
   // 휴대폰에서는 자판이 갑자기 올라와 화면을 가리지 않게, 커서를 넣지 않고 편집기만 보여 준다.
-  if (!cur.practice) setTimeout(() => (COARSE ? $("#editor-wrap").scrollIntoView({ behavior: "smooth", block: "center" }) : ed.focus()), 50);
+  if (!cur.practice) setTimeout(() => (COARSE ? $("#editor-wrap").scrollIntoView({ behavior: SMOOTH, block: "center" }) : ed.focus()), 50);
   emit("arrest");
 }
 
@@ -584,17 +632,19 @@ async function checkFix() {
   try {
     res = await engine.call({ action: "check", code, expected: cur.c.expected, inputs: cur.prog.inputs || [], files: cur.prog.files || {} });
   } catch (e) {
-    say("실행이 너무 오래 걸려서 멈췄어요. 혹시 끝나지 않는 반복을 만들지 않았나요?");
+    say(whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 혹시 끝나지 않는 반복을 만들지 않았나요?"));
     emit("fix-fail");
     return;
   }
   if (cur.solved) return; // 버튼을 두 번 눌렀을 때
   if (!cur.practice) recordError(res.run, res.explain);
-  $("#scene").innerHTML = sceneHTML(res.run, cur.c.expected, res.explain) +
+  $("#scene").innerHTML = sceneHTML(res.run, res.solved ? res.run.output : cur.c.expected, res.explain) +
     (res.solved || cur.practice ? "" : '<button class="btn small" data-action="cctv-edit">내가 고친 코드를 CCTV로 보기</button>');
   if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
   emit("fix-fail");
-  if (COARSE) $("#scene-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+  const filled = (t) => t.replace(/[ \t\r]+$/gm, "").replace(/\n+/g, "\n").trim();
+  const same = filled(code) === filled(cur.c.code); // 고친 데가 없으면 편집기에 머문다
+  if (COARSE && !same) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "center" });
   say(fixAdvice(cur.c, code, res.run));
 }
 
@@ -603,6 +653,10 @@ function fixAdvice(c, code, run) {
   const tidy = (t) => t.replace(/\s+$/, "").split("\n").map((l) => l.trimEnd());
   const before = tidy(c.code), now = tidy(code), squash = (t) => t.replace(/\s+/g, "");
   if (before.join("\n") === now.join("\n")) return `아직 바뀐 곳이 없어요. <b>${c.culprits.join(", ")}번째 줄</b>을 고친 다음 실행해요.`;
+  const filled = (ls) => ls.filter((l) => l.trim()).join("\n");
+  if (filled(before) === filled(now)) return "빈 줄만 달라졌어요. 빈 줄은 있어도 없어도 결과가 같아요. <b>틀린 줄</b>을 고쳐 봐요.";
+  const without = filled(before.filter((_, i) => i !== c.culprits[0] - 1));
+  if (c.culprits.length === 1 && filled(now.filter((l) => !/^\s*#/.test(l) || before.includes(l))) === without) return "틀린 줄을 통째로 없애면 <b>그 줄이 하던 일</b>도 사라져요. 줄은 그대로 두고 틀린 곳만 고쳐 봐요.";
   if (before.length === now.length) {
     const touched = now.flatMap((l, i) => (l !== before[i] ? [i + 1] : []));
     const extra = touched.filter((n) => !c.culprits.includes(n));
@@ -610,7 +664,9 @@ function fixAdvice(c, code, run) {
     if (extra.length && !run.ok && extra.includes(run.error?.line)) return `범인 줄은 고쳤는데, 함께 바뀐 <b>${run.error.line}번째 줄</b>에서 에러가 나요. 그 줄은 원래대로 두어도 돼요.`;
   }
   if (!run.ok) {
-    const same = c.error && run.error?.type === c.error.type && run.error.message === c.error.message && run.error.line === c.error.line;
+    const at = (ls, e) => (ls[e.line - 1] || "").trim(); // 줄을 더하거나 빼면 번호는 밀리니 줄의 글자로 견준다
+    const same = c.error && run.error?.type === c.error.type && run.error.message.replace(/\d+/g, "") === c.error.message.replace(/\d+/g, "") && at(now, run.error) === at(before, c.error);
+    if (!same && run.error?.type === "IndentationError" && run.error.line) return `<b>${run.error.line}번째 줄</b> 근처에서 <b>들여쓰기</b>가 어긋났어요. 줄 앞의 빈칸이 위아래 줄과 맞는지 봐요.`;
     return same ? "처음과 <b>똑같은 에러</b>가 나요. 아직 원인이 그대로 남아 있다는 뜻이에요. 단서를 하나 받아 봐도 좋아요."
       : c.error ? "에러가 <b>다른 것으로 바뀌었어요</b>. 하나는 움직였다는 뜻이에요! 아래 새 에러를 읽어 봐요."
         : "이번에는 새 에러가 생겼어요. 아래 <b>실행 결과</b>를 보고, 방금 고친 줄을 다시 봐요.";
@@ -627,7 +683,7 @@ function solvePractice() {
   state.cur.solved = true;
   const p = $("#solved-panel");
   p.classList.remove("hidden");
-  p.innerHTML = `<h3>연습 사건 해결!</h3>
+  p.innerHTML = `<h3 aria-level="2">연습 사건 해결!</h3>
     <p>방금 한 순서가 전부예요: <b>읽기 → 실행 → 틀린 줄 → 이유 → 고치기</b>.</p>
     <div class="editor-actions"><button class="btn primary" data-action="first-case">진짜 첫 사건 맡기</button></div>`;
   setStep(6);
@@ -659,7 +715,7 @@ function solve(code) {
   const p = $("#solved-panel");
   p.classList.remove("hidden");
   p.innerHTML = `
-    <h3>사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
+    <h3 aria-level="2">사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
     <p>사건 이름은 <b>${esc(cur.c.name)}</b>이었어요.${s.attempts === 1 ? " 처음 잡은 버그라 현상수배 명단에 체포 도장을 찍었어요." : ""}</p>
     ${rank.name !== before.name ? `<p class="rankup">승진! 이제 <b>${rank.name}</b>이에요.</p>` : ""}
     <div class="label">틀린 줄 (범인)</div>${fixLines("before", bugLines)}
@@ -678,7 +734,7 @@ function solve(code) {
     ? "해결했어요! 이번엔 제가 조금 도와드렸으니, 이런 종류의 사건은 나중에 다시 가져올게요."
     : pick(["완벽한 추리였어요, 탐정 도일남!", "역시 탐정 도일남! 사건 종결이에요.", "범인 체포 완료! 이 실수는 이제 안 하실 거예요."]));
   setStep(6);
-  p.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  p.scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 
 // 해결한 뒤의 덤: 정상 코드에서 한 줄을 빼면 어떻게 될지 묻는다. 답은 실제로 실행해서 만든다.
@@ -690,11 +746,11 @@ async function lineQuiz() {
   if (!q?.ok) { box.innerHTML = '<p class="muted">이 코드로는 낼 질문이 없어요. 다음 사건으로 가 볼까요?</p>'; return; }
   cur.lineQuiz = q;
   const lines = highlightPy(code.replace(/\n$/, ""));
-  box.innerHTML = `<h4>브라운의 질문 <i>고친 코드에서 이 줄이 없으면 어떻게 될까요?</i></h4>
+  box.innerHTML = `<h4 aria-level="2">브라운의 질문 <i>고친 코드에서 이 줄이 없으면 어떻게 될까요?</i></h4>
     <div class="code-view">${lines.map((h, i) => `<div class="code-line${i + 1 === q.line ? " culprit" : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("")}</div>
     <div class="options">${q.options.map((o, i) => `<button class="option" data-lineq="${i}">${o.kind === "out" ? "이렇게 나와요<pre>" + esc(o.text.replace(/\n$/, "")) + "</pre>" : esc(o.text)}</button>`).join("")}</div>
     <p id="line-quiz-why" class="hidden"></p>`;
-  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  box.scrollIntoView({ behavior: SMOOTH, block: "nearest" });
 }
 function answerLineQuiz(i) {
   const q = state.cur.lineQuiz, btn = $(`[data-lineq="${i}"]`);
@@ -720,11 +776,17 @@ function giveClue() {
     say("첫 번째 힌트를 단서함에 넣었어요.");
   } else if (cur.clue === 2) {
     list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 2</b> · ${glossHTML(esc(info.clue2))}</div>`);
-    // 범인 근처 줄에 표시
-    const n = cur.c.culprits[0];
-    cur.hintLines = [Math.max(1, n - 1), n, n + 1];
-    renderCode(cur.c.code, currentMarks());
-    say("두 번째 단서예요. 파란 선으로 표시한 세 줄 중에 범인이 있어요.");
+    if (cur.step >= 4) say("두 번째 힌트를 단서함에 넣었어요."); // 틀린 줄은 이미 찾았다
+    else {
+      // 범인 근처 줄에 표시
+      const n = cur.c.culprits[0], total = cur.c.code.trimEnd().split("\n").length;
+      const from = Math.max(1, Math.min(total - 2, n - (cur.c.code.length % 3))); // 범인이 늘 가운데면 답이 보인다
+      cur.hintLines = [from, from + 1, from + 2].filter((l) => l <= total);
+      renderCode(cur.c.code, currentMarks());
+      const first = $(`#code-view [data-line="${from}"]`);
+      if (first && first.getBoundingClientRect().top < 150) first.scrollIntoView({ behavior: SMOOTH, block: "center" });
+      say(`두 번째 단서예요. 파란 선으로 표시한 ${["", "한", "두", "세"][cur.hintLines.length]} 줄 중에 범인이 있어요.`);
+    }
   } else if (cur.clue === 3) {
     cur.helped = true;
     const n = cur.c.culprits[0];
@@ -749,7 +811,7 @@ function renderPrograms() {
     const list = programsOf(concept), done = solvedIn(concept);
     const open = innerWidth > 900 || concept === next || (!next && !ci); // 휴대폰에서는 지금 할 곳만 펼친다
     return `<details class="stage${done >= CONCEPT_GOAL ? " done" : ""}${concept === next ? " next" : ""}"${open ? " open" : ""}>
-      <summary><h3><span class="no">${String(ci + 1).padStart(2, "0")}</span> ${esc(concept)}
+      <summary><h3 aria-level="2"><span class="no">${String(ci + 1).padStart(2, "0")}</span> ${esc(concept)}
         <span class="prog">${"■".repeat(done)}${"□".repeat(list.length - done)}${concept === next ? " 여기부터 해요" : ""}</span></h3></summary>
       <div class="card-grid">${list.map((p) => `
         <button class="card" data-prog="${state.programs.indexOf(p)}">
@@ -783,6 +845,9 @@ const SUSPICIOUS = [
   { re: /）/g, to: ")", what: "한글 자판 괄호(）)" },
   { re: /＝/g, to: "=", what: "한글 자판 등호(＝)" },
   { re: /＋/g, to: "+", what: "한글 자판 더하기(＋)" },
+  { re: /[₩￦](?=[nt])/g, to: "\\", what: "역슬래시 대신 들어간 원화 기호(₩n)" },
+  { re: /^[ \t]*(?:!|%{1,2}[a-z]+(?:[ \t]|$)|get_ipython\(|from google\.colab\b|import google\.colab\b|drive\.mount\(|(?:\w+\s*=\s*)?files\.(?:upload|download)\().*\n?/gm, to: "", what: "코랩 전용 명령(!pip, 드라이브 연결 같은 줄)" },
+  { re: /(["'])\/content\/(?:[^"'\n/]*\/)*/g, to: "$1", what: "코랩 폴더 경로(/content/)" },
   { re: /\t/g, to: "    ", what: "탭 문자(스페이스 4칸으로 바꿈)" },
 ];
 
@@ -792,8 +857,8 @@ function checkPaste() {
   const w = $("#maker-warn");
   if (!found.length) { w.classList.add("hidden"); return; }
   w.classList.remove("hidden");
-  w.innerHTML = BROWN_FACE + "PPT나 한글 문서에서 복사하면 생기는 글자가 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
-    '. 파이썬은 이 글자를 못 읽어요. <button class="btn small" data-action="fix-paste">자동으로 고치기</button>';
+  w.innerHTML = BROWN_FACE + "파이썬이 못 읽는 것이 섞여 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
+    '. PPT, 한글 문서, 코랩에서 복사하면 생겨요. <button class="btn small" data-action="fix-paste">자동으로 고치기</button>';
 }
 
 function fixPaste() {
@@ -818,28 +883,28 @@ async function makeCases(prefill) {
   const inputs = $("#maker-inputs").value.split("\n").map((s) => s.replace(/\r$/, ""));
   while (inputs.length && inputs[inputs.length - 1] === "") inputs.pop();
   const box = $("#maker-result");
-  if (!code.trim()) { box.innerHTML = '<h4>만들어진 사건</h4><p class="muted">먼저 코드를 붙여 넣어 주세요.</p>'; return; }
-  box.innerHTML = '<h4>만들어진 사건</h4><p class="muted">브라운이 코드를 실행해 보고 실수를 심는 중이에요…</p>';
+  if (!code.trim()) { box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p class="muted">먼저 코드를 붙여 넣어 주세요.</p>'; return; }
+  box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p class="muted">브라운이 코드를 실행해 보고 실수를 심는 중이에요…</p>';
   let res;
   try {
     res = await engine.call({ action: "build", code, inputs }, 30000);
   } catch (e) {
-    box.innerHTML = '<h4>만들어진 사건</h4><div class="errbox">실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.</div>';
+    box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><div class="errbox">' + whyStopped(e, "실행이 너무 오래 걸려서 멈췄어요. 끝나지 않는 반복이 있는지, 예시 입력이 충분한지 확인해 주세요.") + "</div>";
     return;
   }
   if (!res.ok) {
-    const e = res.error;
-    const ex = res.explain;
+    const e = res.error, ex = res.explain;
+    if (!e) { box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4><p><b>${esc(ex.title)}</b><br>${esc(ex.body)}</p>`; return; }
     let extra = "";
     if (e.type === "InputShortage") extra = "<p>코드에 input()이 있어요. 아래 <b>예시 입력</b> 칸에 input()이 부르는 횟수만큼 값을 한 줄에 하나씩 적어 주세요.</p>";
     if (e.type === "FileNotFoundError") extra = "<p>이 코드는 미리 있는 파일을 읽어요. 파일을 만드는(쓰는) 코드를 앞에 함께 붙여 넣어 주세요.</p>";
-    box.innerHTML = `<h4>만들어진 사건</h4>
+    box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4>
       <p>붙여 넣은 코드가 <b>먼저 제대로 돌아가야</b> 사건을 만들 수 있어요. 지금은 에러가 나요.</p>
       <div class="errbox"><div class="en">${esc(e.text)}</div>${ex ? `<div class="ko">${BROWN_FACE}<b>${esc(ex.title)}</b><br>${esc(ex.body)}</div>` : ""}</div>${extra}`;
     return;
   }
   if (!res.cases.length) {
-    box.innerHTML = '<h4>만들어진 사건</h4><p>이 코드에서는 사건을 만들 수 없었어요. 조건문이나 반복문, 문자열이 들어 있는 조금 더 긴 코드를 넣어 보세요.</p>';
+    box.innerHTML = '<h4 aria-level="2">만들어진 사건</h4><p>이 코드에서는 사건을 만들 수 없었어요. 조건문이나 반복문, 문자열이 들어 있는 조금 더 긴 코드를 넣어 보세요.</p>';
     return;
   }
   const prog = { title, code, inputs, concept: "내 코드", client: "탐정 도일남 본인", story: "수업에서 받은 코드에 누군가 몰래 실수를 심었어요! 범인을 찾아 주세요." };
@@ -851,13 +916,13 @@ async function makeCases(prefill) {
   const counts = {};
   for (const c of res.cases) counts[c.kind] = (counts[c.kind] || 0) + 1;
   const link = location.origin + location.pathname + "#share=" + b64encode(JSON.stringify({ t: title, c: code, i: inputs }));
-  box.innerHTML = `<h4>만들어진 사건</h4>
+  box.innerHTML = `<h4 aria-level="2">만들어진 사건</h4>
     <p>사건 <b>${res.cases.length}개</b>를 만들었어요! 이 코드에 들어 있는 문법으로만 만들었으니, 안 배운 내용은 나오지 않아요.</p>
     <div class="kind-chips">${Object.entries(counts).map(([k, n]) => `<span class="chip">${esc((state.kinds[k] || {}).name || k)} ${n}</span>`).join("")}</div>
     <div class="editor-actions"><button class="btn primary" data-action="play-made">이 코드로 사건 풀기</button>
       <button class="btn" data-action="cctv-made">CCTV로 한 줄씩 보기</button></div>
     <div class="share"><div class="label">친구에게 이 사건 파일 보내기 (링크에 코드가 담겨 있어요)</div>
-      <input type="text" readonly value="${esc(link)}" onclick="this.select()">
+      <input type="text" readonly aria-label="이 사건을 여는 링크" value="${esc(link)}" data-action="select-link">
       <button class="btn small" data-action="copy-link">링크 복사</button></div>
     <p class="note">사건 파일은 <b>사건 받기</b> 화면의 <b>내가 만든 사건 파일</b>에도 저장돼요.</p>`;
 }
@@ -928,23 +993,30 @@ const GLYPHS = {
 const changedLine = (bad, good) => { const b = bad.split("\n"), n = good.split("\n").findIndex((l, i) => l !== b[i]); return n + 1; };
 const exampleHTML = (code, line, mark) => `<div class="label">${mark === "bad" ? "에러가 나는 코드" : "고친 코드"}</div><div class="code-view">` +
   highlightPy(code.replace(/\n$/, "")).map((h, i) => `<div class="code-line${i + 1 === line ? " " + mark : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("") + "</div>";
+// 코랩의 파이썬은 이 사이트의 파이썬보다 조금 옛것이라 같은 에러를 다르게 말하기도 한다. [코랩의 말, 여기의 말]
+const OLD_WORDS = [["is an invalid keyword argument", "unexpected keyword argument"], ["arg is an empty sequence", "is empty"],
+  ["keyboardinterrupt", "toolong"]]; // 끝나지 않는 코드를 코랩에서 정지 버튼으로 멈추면 KeyboardInterrupt가 나온다
 function renderDictionary() {
   renderTerms();
-  const q = ($("#dict-search").value || "").trim().toLowerCase();
+  let q = ($("#dict-search").value || "").trim().toLowerCase();
+  for (const [theirs, ours] of OLD_WORDS) q = q.replace(theirs, ours);
   const met = store.data.errorsMet;
+  const pasted = new Set(); // 메시지를 통째로 붙여 넣으면 가장 꼭 맞는 풀이 하나만
   const items = state.errorGuide.filter((g) => {
     if (!q) return true;
     const hay = (g.type + " " + g.needle + " " + g.title + " " + g.body).toLowerCase();
     if (hay.includes(q)) return true;
     // 에러 메시지를 통째로 붙여 넣은 경우: "TypeError: can only concatenate..."
-    return q.includes(g.type.toLowerCase()) && (!g.needle || q.includes(g.needle.toLowerCase()));
+    if (pasted.has(g.type) || !q.includes(g.type.toLowerCase()) || !q.includes(g.needle.toLowerCase())) return false;
+    pasted.add(g.type);
+    return true;
   });
   $("#dict-list").innerHTML = items.map((g) => {
     const m = met[g.type + "|" + g.title];
-    return `<div class="dict-item"><div class="head">${m ? '<span class="met-dot"></span>' : ""}
+    return `<details class="dict-item"${q ? " open" : ""}><summary class="head">${m ? '<span class="met-dot"></span>' : ""}
       <span class="type">${esc(g.type)}</span>${g.needle ? `<span class="needle">"${esc(g.needle)}"</span>` : ""}
-      <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</div>
-      <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</div>`;
+      <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
+      <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</details>`;
   }).join("") || '<p class="muted">찾는 에러가 없어요. 에러 종류(예: TypeError)로 검색해 보세요.</p>';
 }
 
@@ -972,7 +1044,16 @@ function setEditor(ta, code) {
 }
 
 // 휴대폰 자판에서 찾기 어려운 기호를 한 번에 넣는 줄
-const SYMBOLS = ["들여쓰기", "내어쓰기", ":", "(", ")", "[", "]", "\"", "'", "=", "+", "-", "*", "/", "%", "<", ">", ",", ".", "_", "{", "}", "#"];
+const SYMBOLS = ["들여쓰기", "내어쓰기", ":", "(", ")", "[", "]", "\"", "'", "=", "+", "-", "*", "/", "%", "<", ">", ",", ".", "_", "{", "}", "#", "\\"];
+// from~to 사이를 text로 바꾼다. 브라우저의 입력 명령을 써야 되돌리기(Ctrl+Z)가 끊기지 않는다.
+function typeAt(ta, text, from, to) {
+  if (from === to && !text) return;
+  ta.focus();
+  ta.setSelectionRange(from, to);
+  if (document.execCommand(text ? "insertText" : "delete", false, text)) return;
+  ta.setRangeText(text, from, to, "end");
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
 function symbolBar(ta) {
   const bar = document.createElement("div");
   bar.className = "symbols";
@@ -983,16 +1064,32 @@ function symbolBar(ta) {
     const x = e.target.closest("button")?.textContent;
     if (!x) return;
     const at = ta.selectionStart, start = ta.value.lastIndexOf("\n", at - 1) + 1;
-    if (x === "들여쓰기") { ta.setRangeText("    ", start, start, "preserve"); }
+    if (x === "들여쓰기") { typeAt(ta, "    ", start, start); ta.setSelectionRange(at + 4, at + 4); }
     else if (x === "내어쓰기") {
       const n = ta.value.slice(start).match(/^ {0,4}/)[0].length;
-      ta.setRangeText("", start, start + n, "preserve");
-    } else ta.setRangeText(x, at, ta.selectionEnd, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
+      typeAt(ta, "", start, start + n);
+      const back = Math.max(start, at - n); ta.setSelectionRange(back, back);
+    } else typeAt(ta, x, at, ta.selectionEnd);
     ta.focus();
   });
   return bar;
 }
+
+// 코드 칸에 직접 친 글자를 파이썬이 읽는 글자로 바꿔 넣는다.
+document.addEventListener("beforeinput", (e) => {
+  const ta = e.target;
+  if (e.inputType !== "insertText" || !e.data || !ta.matches?.("#editor, #maker-code, #class-code, .snip-code")) return;
+  const at = ta.selectionStart;
+  // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다.
+  if (/^[\u2018\u2019\u201c\u201d]$/.test(e.data)) {
+    e.preventDefault();
+    typeAt(ta, /[\u2018\u2019]/.test(e.data) ? "'" : '"', at, ta.selectionEnd);
+  // 맥과 아이폰의 한글 자판은 역슬래시 자리에 ₩를 넣는다. ₩n, ₩t는 \n, \t로 바꾼다.
+  } else if (/^[nt]$/.test(e.data) && /[₩￦]$/.test(ta.value.slice(0, at))) {
+    e.preventDefault();
+    typeAt(ta, "\\" + e.data, at - 1, ta.selectionEnd);
+  }
+});
 
 function bindEditor(ta, gutter) {
   // 글자는 투명하게 두고, 뒤에 깔린 색칠된 글자를 보여 준다
@@ -1005,27 +1102,20 @@ function bindEditor(ta, gutter) {
   wrap.append(hl, ta);
   if (COARSE) ta.closest(".editor").after(symbolBar(ta));
   ta.addEventListener("input", () => syncGutter(ta, gutter));
-  // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다. 직접 친 따옴표는 파이썬이 읽는 곧은 따옴표로 넣는다.
-  ta.addEventListener("beforeinput", (e) => {
-    if (e.inputType !== "insertText" || !/^[\u2018\u2019\u201c\u201d]$/.test(e.data || "")) return;
-    e.preventDefault();
-    ta.setRangeText(/[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-  });
   ta.addEventListener("scroll", () => { gutter.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; });
   ta.addEventListener("keydown", (e) => {
     if (e.isComposing) return; // 한글을 조합하는 중
     const s = ta.selectionStart, start = ta.value.lastIndexOf("\n", s - 1) + 1;
-    const done = () => ta.dispatchEvent(new Event("input", { bubbles: true }));
     if (e.key === "Tab") {
       e.preventDefault();
       const end = ta.selectionEnd;
-      if (s === end && !e.shiftKey) { ta.setRangeText("    ", s, s, "end"); done(); return; }
+      if (s === end && !e.shiftKey) { typeAt(ta, "    ", s, s); return; }
       // 고른 줄 전체를 들여쓰거나 내어쓴다
       const block = ta.value.slice(start, end);
       const moved = e.shiftKey ? block.replace(/^ {1,4}/gm, "") : block.replace(/^/gm, "    ");
-      ta.setRangeText(moved, start, end, s === end ? "end" : "select");
-      done();
+      if (moved === block) return;
+      typeAt(ta, moved, start, end);
+      if (s !== end) ta.setSelectionRange(start, start + moved.length);
     } else if (e.key === "Escape") {
       ta.blur(); // Tab이 들여쓰기로 쓰이므로, 자판만으로 편집기를 나갈 길을 남긴다
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -1036,8 +1126,7 @@ function bindEditor(ta, gutter) {
       const line = ta.value.slice(start, s);
       const indent = line.match(/^ */)[0] + (/:\s*$/.test(line) ? "    " : "");
       e.preventDefault();
-      ta.setRangeText("\n" + indent, s, ta.selectionEnd, "end");
-      done();
+      typeAt(ta, "\n" + indent, s, ta.selectionEnd);
     }
   });
   syncGutter(ta, gutter);
@@ -1063,8 +1152,12 @@ document.addEventListener("click", (e) => {
   if (t.dataset.kind) { kindCase(t.dataset.kind); return; }
   if (t.classList.contains("code-line")) { pickLine(Number(t.dataset.line)); return; }
   const a = t.dataset.action;
+  if (a === "reload") { location.reload(); return; }
+  if (!state.programs.length && ["first-case", "random-case", "weak-case", "daily-case"].includes(a)) {
+    toast("사건 파일을 아직 못 받았어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요.");
+    return;
+  }
   if (a === "first-case") {
-    if (!state.programs.length) { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); return; }
     if (store.data.firstDone) startCase(nextProgram());
     else startCase(state.programs.find((p) => p.id === "receipt") || state.programs[0], { kind: "paren", tutorial: true });
   }
@@ -1083,14 +1176,15 @@ document.addEventListener("click", (e) => {
   }
   else if (a === "daily-case") dailyCase();
   else if (a === "line-quiz") lineQuiz();
-  else if (a === "cctv-case") openCctv({ code: state.cur.c.code, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: state.cur.prog.title });
-  else if (a === "cctv-edit") openCctv({ code: $("#editor").value, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: "내가 고친 코드" });
+  else if (a === "cctv-case") openCctv({ code: state.cur.c.code, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: state.cur.prog.title, expected: state.cur.c.expected });
+  else if (a === "cctv-edit") openCctv({ code: $("#editor").value, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: "내가 고친 코드", expected: state.cur.c.expected });
   else if (a === "cctv-made") openCctv({ code: state.makerLast.code, inputs: state.makerLast.inputs, title: state.makerLast.title });
   else if (a === "same-code") startCase(state.cur.prog, { ...state.cur.opts, kind: undefined, daily: undefined, tutorial: undefined });
   else if (a === "make-cases") makeCases();
   else if (a === "maker-sample") { $("#maker-title").value = "예시: 큰 수 고르기"; setEditor($("#maker-code"), SAMPLE); $("#maker-inputs").value = ""; checkPaste(); }
   else if (a === "fix-paste") fixPaste();
   else if (a === "play-made") { if (state.makerLast) startCase(state.makerLast); }
+  else if (a === "select-link") t.select();
   else if (a === "copy-link") { const inp = $(".share input"); inp.select(); (navigator.clipboard?.writeText(inp.value) || Promise.reject()).then(() => (t.textContent = "복사했어요!"), () => toast("링크를 길게 눌러 직접 복사해 주세요.")); }
   else if (a === "reset-journal") { if (confirm("수사 일지, 에러 사전, 결과 맞히기 기록을 모두 지울까요? 되돌릴 수 없어요.")) { store.data.stats = {}; store.data.errorsMet = {}; store.data.history = []; store.data.solved = {}; store.data.quiz = {}; delete store.data.daily; store.save(); renderJournal(); } }
 });
@@ -1106,14 +1200,20 @@ document.addEventListener("keydown", (e) => {
 // 13. 시작
 // ------------------------------------------------------------------
 (async function init() {
+  $("#fonts").media = "all"; // 첫 화면을 막지 않으려고 여기서 켠다
   store.load();
   bindEditor($("#editor"), $("#editor-gutter"));
   bindEditor($("#maker-code"), $("#maker-gutter"));
   $("#maker-code").addEventListener("input", checkPaste);
   $("#dict-search").addEventListener("input", renderDictionary);
   window.addEventListener("hashchange", route);
+  window.addEventListener("storage", (e) => { if (e.key === STORE_KEY || e.key === null) store.sync(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) store.sync(); });
+  // 다른 탭에서 사건 파일을 더하거나 지우면 목록의 번호가 달라진다
+  document.addEventListener("bdo:synced", () => { if ($("#view-cases").classList.contains("active")) renderPrograms(); });
   $("#editor").addEventListener("input", () => { if (state.cur?.step === 5) saveSession(); });
-  engine.start();
+  // 처음 온 사람이 누를 첫 사건 (index.html이 먼저 받아 둔 것을 쓴다)
+  const firstCase = store.data.firstDone ? Promise.resolve() : caseFile("receipt").catch(() => {});
   try {
     const [programs, info] = await Promise.all([loadJSON("data/programs.json"), loadJSON("data/engine.json")]);
     state.programs = programs;
@@ -1123,7 +1223,14 @@ document.addEventListener("keydown", (e) => {
       for (const h of store.data.history) { const p = programs.find((x) => x.title === h.prog); if (p) store.data.solved[p.id] ||= 1; }
       store.data.solvedMoved = true; store.save();
     }
-  } catch { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); }
+  } catch {
+    $("#load-fail").classList.remove("hidden");
+    window.addEventListener("online", () => location.reload());
+  }
+  // 파이썬(약 13MB)은 맨 나중에 받아야 느린 인터넷에서도 첫 사건이 빨리 열린다.
+  firstCase.then(() => { if (!engine.ready) engine.start(); });
+  // 느린 인터넷에서는 사건 파일이 뒤쪽 스크립트(class.js, team.js)보다 먼저 온다. 다 읽힌 다음에 화면을 연다.
+  if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   $$("[data-gloss]").forEach((el) => (el.innerHTML = glossHTML(el.innerHTML)));
   if (location.hash === "#case" && resumeCase()) return;
   route();
