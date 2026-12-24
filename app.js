@@ -412,8 +412,9 @@ function openCase(prog, c, opts = {}) {
 }
 
 function renderCode(code, marks = {}) {
-  const lines = highlightPy(code.replace(/\n$/, ""));
+  const raw = code.replace(/\n$/, "").split("\n"), lines = highlightPy(raw.join("\n"));
   const pickable = state.cur?.step === 3;
+  const focused = document.activeElement?.closest?.("#code-view .code-line")?.dataset.line; // 키보드로 고르던 자리
   $("#code-view").innerHTML = lines.map((t, i) => {
     const n = i + 1;
     const cls = ["code-line"];
@@ -421,8 +422,9 @@ function renderCode(code, marks = {}) {
     if ((marks.wrong || []).includes(n)) cls.push("wrong");
     if ((marks.culprit || []).includes(n)) cls.push("culprit");
     if ((marks.hint || []).includes(n)) cls.push("hint");
-    return `<div class="${cls.join(" ")}" data-line="${n}"${pickable ? ` role="button" tabindex="0" aria-label="${n}번째 줄 지목하기"` : ""}><span class="ln">${n}</span><span class="tx">${t || " "}</span></div>`;
+    return `<div class="${cls.join(" ")}" data-line="${n}"${pickable ? ` role="button" tabindex="0" aria-label="${n}번째 줄 지목하기: ${esc(raw[i].trim() || "빈 줄")}"` : ""}><span class="ln">${n}</span><span class="tx">${t || " "}</span></div>`;
   }).join("");
+  if (focused) $(`#code-view [data-line="${focused}"][tabindex]`)?.focus({ preventScroll: true });
 }
 
 function currentMarks() {

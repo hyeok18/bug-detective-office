@@ -48,7 +48,7 @@
     </nav>
   </header>
 
-  <div id="engine-status" class="engine-status">파이썬 준비 중… 사건은 먼저 시작해도 돼요</div>
+  <div id="engine-status" role="status" class="engine-status">파이썬 준비 중… 사건은 먼저 시작해도 돼요</div>
 
   <main id="main" tabindex="-1">
     <!-- 홈 -->
@@ -128,7 +128,7 @@
         <div class="case-left">
           <div class="brown-box">
             <img class="duck" src="assets/brown-small.png" alt="브라운">
-            <div class="bubble" id="brown-say" aria-hidden="true"></div>
+            <div class="bubble" id="brown-say"></div>
             <div class="sr" id="brown-live" aria-live="polite"></div>
           </div>
           <div class="panel" id="request-panel">
@@ -361,7 +361,7 @@
     <div class="cam-top"><span class="rec">REC</span> <b>CCTV</b> <span class="muted" id="cam-title"></span>
       <span class="cam-count" id="cam-count"></span><button class="btn small" id="cam-close" data-cam="close">닫기</button></div>
     <div class="cam-body">
-      <div class="code-view" id="cam-code"></div>
+      <div class="code-view" id="cam-code" tabindex="0" role="region" aria-label="CCTV로 보는 코드"></div>
       <div class="cam-side">
         <div class="cam-brown"><img src="assets/brown-small.png" alt=""><div class="bubble" id="cam-say" aria-live="polite"></div></div>
         <div id="cam-vars"></div>
