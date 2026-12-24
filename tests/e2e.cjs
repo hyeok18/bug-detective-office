@@ -68,7 +68,9 @@ test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await page.click("#btn-clue");
   assert.equal(await page.locator(".clue").count(), 0, "실행하기 전에는 단서가 없다");
   await page.click("#btn-run");
-  for (let i = 0; i < 3; i++) await page.click("#btn-clue");
+  await page.click("#btn-clue"); await page.click("#btn-clue");
+  assert.ok(await page.evaluate(() => state.cur.hintLines.length === 3 && state.cur.hintLines.includes(state.cur.c.culprits[0])), "표시한 세 줄 안에 틀린 줄이 있다");
+  await page.click("#btn-clue");
   assert.equal(await page.locator(".clue").count(), 3);
   await page.click("#btn-clue");
   await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));

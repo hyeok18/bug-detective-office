@@ -776,11 +776,17 @@ function giveClue() {
     say("첫 번째 힌트를 단서함에 넣었어요.");
   } else if (cur.clue === 2) {
     list.insertAdjacentHTML("beforeend", `<div class="clue"><b>단서 2</b> · ${glossHTML(esc(info.clue2))}</div>`);
-    // 범인 근처 줄에 표시
-    const n = cur.c.culprits[0];
-    cur.hintLines = [Math.max(1, n - 1), n, n + 1];
-    renderCode(cur.c.code, currentMarks());
-    say("두 번째 단서예요. 파란 선으로 표시한 세 줄 중에 범인이 있어요.");
+    if (cur.step >= 4) say("두 번째 힌트를 단서함에 넣었어요."); // 틀린 줄은 이미 찾았다
+    else {
+      // 범인 근처 줄에 표시
+      const n = cur.c.culprits[0], total = cur.c.code.trimEnd().split("\n").length;
+      const from = Math.max(1, Math.min(total - 2, n - (cur.c.code.length % 3))); // 범인이 늘 가운데면 답이 보인다
+      cur.hintLines = [from, from + 1, from + 2].filter((l) => l <= total);
+      renderCode(cur.c.code, currentMarks());
+      const first = $(`#code-view [data-line="${from}"]`);
+      if (first && first.getBoundingClientRect().top < 150) first.scrollIntoView({ behavior: SMOOTH, block: "center" });
+      say(`두 번째 단서예요. 파란 선으로 표시한 ${["", "한", "두", "세"][cur.hintLines.length]} 줄 중에 범인이 있어요.`);
+    }
   } else if (cur.clue === 3) {
     cur.helped = true;
     const n = cur.c.culprits[0];
