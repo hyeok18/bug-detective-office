@@ -17,6 +17,7 @@ const CODE_PATTERNS = [
   /^print\s*\(/, /^[A-Za-z_][\w.]*(\[.*?\])*\s*([+\-*/%]|\/\/|\*\*)?=(?!=)\s*\S/,
   /^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)+\s*=(?!=)\s*\S/,
   /^[A-Za-z_][\w.]*(\[.*?\])*\.\w+\s*\(.*\)$/, /^[A-Za-z_]\w*\s*\(.*\)$/,
+  /^[A-Za-z_]\w*\s*=$/, // 빈칸 채우기 문제에서 밑줄이 안 읽힌 줄
   // 자료에 '잘못된 예'로 나오는, 콜론을 빠뜨린 줄
   /^for\s+\w+\s+in\s+range\s*\(.*\)$/, /^def\s+\w+\s*\([\w\s,=]*\)$/, /^(if|elif|while)\s+[\w.]+\s*(==|!=|<=|>=|<|>)\s*[\w."]+$/,
 ];
@@ -105,9 +106,9 @@ function joinWrapped(lines) {
     const prev = out[out.length - 1], bone = prev ? skeleton(prev.text) : "";
     if (prev && !/"""|'''/.test(prev.text) && l.text.trim()) {
       const open = /["']/.test(bone.replace(/""/g, "")), level = bracketDepth(bone) === 0;
-      const hanging = level && /[+\-*/%=]$|\b(and|or|not|in|as)$/.test(bone);
-      // 콜론이 나오기 전에 꺾인 줄 (with open(...) as / f:), 계산 기호로 시작하는 줄. 다음 줄이 혼자서도 코드면 꺾인 게 아니다.
+            // 콜론이 나오기 전에 꺾인 줄 (with open(...) as / f:), 계산 기호로 시작하는 줄. 다음 줄이 혼자서도 코드면 꺾인 게 아니다.
       const next = l.text.trim(), alone = lineKind(next) === "code";
+      const hanging = level && (/[+\-*/%]$|\b(and|or|not)$/.test(bone) || !alone && /=$|\b(in|as)$/.test(bone));
       const cut = level && !alone && (/^(if|elif|while|for|with|def|class)\b[^:]*$/.test(bone) && /:$/.test(skeleton(next)) || lineKind(prev.text) === "code" && /^([+*/%]|(and|or|in|else)\b)\s*[\w("']/.test(next));
       if (open || hanging || cut) {
         const text = prev.text.trimEnd() + " " + l.text.trim(), both = skeleton(text);
@@ -555,11 +556,26 @@ function ocrRows(data) {
     const words = l.words.filter((w) => w.text.trim()), text = l.text.replace(/\n/g, "").trim();
     if (!words.length || !text) return;
     const len = words.reduce((a, x) => a + [...x.text].reduce((n, c) => n + (HANGUL.test(c) ? 1.7 : 1), 0), 0);
+    const spans = words.map((w) => ({ t: w.text, x0: w.bbox.x0, x1: w.bbox.x1 }));
     const syms = words.flatMap((w, wi) => (w.symbols || []).map((c) => ({ t: c.text, x0: c.bbox.x0, x1: c.bbox.x1, word: wi })));
-    rows.push({ syms, x: words[0].bbox.x0, bodyX: words[1]?.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1, text, block: bi,
+    rows.push({ syms, spans, x: words[0].bbox.x0, bodyX: words[1]?.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1, text, block: bi,
       unit: words.reduce((a, x) => a + x.bbox.x1 - x.bbox.x0, 0) / len });
   })));
   return rows;
+}
+// 코드 옆에 멀찍이 떨어져 있는 설명이나 실행 결과가 한 줄로 읽히면, 넓은 틈(wide)에서 잘라 따로 둔다.
+function splitRow(row, wide) {
+  if (row.spans.length > 1 && /^[.,·|'`]$/.test(row.spans[0].t)) { // 줄 앞의 얼룩
+    const spans = row.spans.slice(1);
+    row = { ...row, spans, text: spans.map((w) => w.t).join(" "), syms: row.syms.filter((c) => c.x0 >= spans[0].x0), x: spans[0].x0, bodyX: spans[1]?.x0 };
+  }
+  const at = row.spans.findIndex((w, i) => i && w.x0 - row.spans[i - 1].x1 > wide);
+  if (at < 0) return [row];
+  const text = (ws) => ws.map((w) => w.t).join(" "), left = row.spans.slice(0, at), right = row.spans.slice(at);
+  const bone = skeleton(text(left));
+  if (lineKind(text(left)) !== "code" || bracketDepth(bone) || /["']/.test(bone.replace(/""/g, "")) || right[0].t.startsWith("#")) return [row];
+  const edge = (left[at - 1].x1 + right[0].x0) / 2, part = (ws, on) => ({ ...row, spans: ws, text: text(ws), syms: row.syms.filter((c) => on(c.x0)), x: ws[0].x0, bodyX: ws[1]?.x0 });
+  return [part(left, (x) => x < edge), { ...part(right, (x) => x >= edge), block: row.block + 500 }];
 }
 const QUOTED = /"[^"]*"|'[^']*'/g;
 const isKorean = (t) => /[가-힣]/.test(t) && !/[ㄱ-ㅎㅏ-ㅣ『「]/.test(t);
@@ -627,6 +643,7 @@ function fixOcrCode(line, kor = "") {
   if (cell) return cell[0] + fixOcrCode(line.slice(cell[0].length), kor);
   let first = true;
   line = line.replace(/("[^"]*"|'[^']*'|#.*$)|(\S) {2,}(?=\S)/g, (m, kept, c) => kept || c + " "); // 코드 속 넓은 빈칸은 하나로
+  if (/^\s*def \w+\s?\([^()]*\)$/.test(line)) line += ":"; // 작은 콜론을 놓치고 읽는다
   line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
   line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
   if (/^\s*\w+ = \[/.test(line)) line = line.replace(/([가-힣]) "(?=[,\]])/g, '$1"');
@@ -665,6 +682,13 @@ function fixOcrCode(line, kor = "") {
 
 // 여러 줄을 함께 보고 고친다: 앞에서 만든 이름과 어긋나게 읽힌 이름
 function fixOcrNames(rows) {
+  // def나 class 바로 아래의 한글 줄은 설명 문자열이다 (사진에서는 세 겹 따옴표를 잘 못 읽는다)
+  rows = rows.map((l, i) => {
+    const up = rows[i - 1]?.text, t = l.text.trim();
+    if (!up || !/^(def|class)\b.*:$/.test(up.trim()) || l.x < rows[i - 1].x + l.unit * 2 || !HANGUL.test(t) || /[(=#]/.test(t)) return l;
+    const words = (t.match(/^["'\s]*([^"']*[가-힣][^"']*)/) || [])[1];
+    return words ? { ...l, text: `"""${words.trim()}"""` } : l;
+  });
   const code = rows.map((l) => l.text).join("\n"), names = new Set(code.match(/\b[a-z]\w*_\w+\b/g) || []);
   const numbered = [...new Set([...code.matchAll(/^\s*([a-z])l = /gm)].map((m) => m[1]))]; // s1을 sl로 읽는다
   return rows.map((l) => {
@@ -690,6 +714,11 @@ function columnCut(cv, unit) {
     if (x - from < u * 6) ink.fill(1, y * w + from, y * w + x);
     from = x + 1;
   }
+  // 맨 위의 큰 제목은 두 칸 사이를 가로지르니 없는 셈 친다
+  const inked = (y) => ink.subarray(y * w, y * w + w).some(Boolean);
+  let y0 = 0; while (y0 < h && !inked(y0)) y0++;
+  let y1 = y0; while (y1 < h && inked(y1)) y1++;
+  if (y1 - y0 > u * 2.4 && y1 - y0 < u * 7) ink.fill(0, 0, y1 * w);
   const col = new Uint32Array(w);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) col[x] += ink[y * w + x];
   // x0~x1 사이에 글줄이 몇 개 있는지
@@ -750,13 +779,25 @@ async function ocrLines(source) {
   if (mid && (mid < 13 || mid > 30)) { cv = await prepareImage(source, 19 / mid); rows = await read(cv); }
   const lines = async (cv, rows) => {
     const krows = ocrRows((await kor.recognize(cv, {}, { blocks: true })).data);
-    return rows.map((l) => {
-      const m = (l.y0 + l.y1) / 2, k = krows.find((r) => r.y0 < m && r.y1 > m);
+    const parts = rows.flatMap((l) => splitRow(l, mid * 4)), margin = Math.min(...parts.filter((l) => lineKind(l.text) === "code").map((l) => l.x));
+    for (const l of parts) if (l.x > margin + mid * 24 && lineKind(l.text) !== "code") l.block += 500; // 코드보다 훨씬 오른쪽에서 시작하는 설명
+    return parts.map((l) => {
+      const m = (l.y0 + l.y1) / 2, end = l.spans.at(-1).x1;
+      let k = krows.find((r) => r.y0 < m && r.y1 > m);
+      if (k && l.spans.length && (k.spans[0].x0 < l.x - mid * 4 || k.spans.at(-1).x1 > end + mid * 4)) { // 한국어로 읽은 줄도 같은 자리만
+        const inside = k.spans.filter((w) => w.x1 > l.x - mid && w.x0 < end + mid);
+        k = inside.length ? { ...k, spans: inside, text: inside.map((w) => w.t).join(" "), syms: k.syms.filter((c) => c.x1 > l.x - mid && c.x0 < end + mid) } : null;
+      }
+      // 한국어로 읽었을 때 따옴표 밖에 한글이 많으면 코드가 섞인 설명 문장이다
+      const plain = k ? skeleton(k.text).replace(/\s/g, "") : "", korean = (plain.match(/[가-힣]/g) || []).length;
+      if (korean >= 5 && korean > plain.length * 0.25) return { ...l, text: k.text };
       return { ...l, text: fixOcrCode(mergeOcrText(fixOcrLine(l.text), k?.text, l.syms, k?.syms), k?.text).trim() };
     });
   };
   const cut = mid ? columnCut(cv, mid) : 0;
-  if (!cut) return fixOcrNames(await lines(cv, rows));
+  // 자를 자리를 가로질러 읽힌 줄이 있으면 한 덩어리다 (큰 글씨 제목과 맨 윗줄은 봐준다)
+  const crosses = (r) => r.unit < mid * 1.5 && r.spans.some((w, i) => (w.x0 < cut - mid && w.x1 > cut + mid) || (i && w.x0 > cut && r.spans[i - 1].x1 < cut && w.x0 - r.spans[i - 1].x1 < mid * 2));
+  if (!cut || rows.slice(1).some(crosses)) return fixOcrNames(await lines(cv, rows));
   const left = cropColumn(cv, 0, cut), right = cropColumn(cv, cut, cv.width);
   const a = await lines(left, await read(left)), b = await lines(right, await read(right));
   return fixOcrNames([...a, ...b.map((l) => ({ ...l, block: l.block + 1000 }))]);

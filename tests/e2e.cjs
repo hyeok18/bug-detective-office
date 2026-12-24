@@ -271,6 +271,12 @@ test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리�
     const read = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" }))).snippets.map((s) => s.code), shot);
     assert.equal(read.join("\n---\n").trimEnd(), code);
   }
+  // 슬라이드 한 장을 통째로: 큰 제목, 설명 문자열이 있는 함수, 오른쪽 칸의 설명
+  const fn = 'def average(numbers):\n    """평균을 돌려준다"""\n    total = 0\n    for n in numbers:\n        total += n\n    return total / len(numbers)\nprint(average([3, 5, 10]))';
+  await paper.setContent(`<div style="width:1200px;height:560px;background:#fff;font:20px sans-serif;position:relative"><h1 style="font-size:56px;margin:0;padding:20px 260px">함수 만들기와 부르기</h1><pre style="font:20px monospace;position:absolute;left:60px;top:140px">${fn}</pre><p style="position:absolute;left:820px;top:200px">값을 돌려줄 때는 return</p></div>`);
+  const slide = (await paper.locator("div").screenshot()).toString("base64");
+  const got = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "b.png", { type: "image/png" }))).snippets.map((s) => s.code), slide);
+  assert.equal(got.join("\n---\n").trimEnd(), fn);
 });
 
 test("느린 인터넷: 뒤쪽 파일이 늦게 와도 링크로 바로 연 화면이 뜬다", async (page, ctx) => {

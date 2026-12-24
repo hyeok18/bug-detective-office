@@ -51,7 +51,7 @@ async function trySnippet(s, earlier) {
   s.ok = r.ok; s.code = r.code; s.inputs = r.inputs; s.output = r.output || ""; s.cases = r.cases || 0; s.merged = !!r.merged;
   s.error = r.error; s.explain = r.explain;
   if (r.error && r.error.type === "ModuleNotFoundError") s.explain = { title: "이 사이트에서는 못 돌리는 코드예요", body: "창을 띄우거나 따로 설치해야 하는 기능(모듈)을 써요. 이 코드는 코랩에서 실행해 보세요." };
-  if (!r.ok && /_{3,}/.test(s.raw)) s.explain = { title: "빈칸이 있는 코드예요", body: "밑줄 자리에 알맞은 코드를 채우면 쓸 수 있어요." };
+  if (!r.ok && /_{3,}|=\s*$|[<>=]\s*:\s*$/m.test(s.raw)) s.explain = { title: "빈칸이 있는 코드예요", body: "밑줄 자리에 알맞은 코드를 채우면 쓸 수 있어요." };
   if (r.error && r.error.type === "InputShortage") s.explain = { title: "입력 값을 못 맞혔어요", body: "아래 예시 입력 칸에 값을 한 줄에 하나씩 적고 다시 확인해 주세요." };
   s.on = s.ok;
 }
