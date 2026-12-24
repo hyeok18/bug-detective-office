@@ -157,7 +157,7 @@ function saveMaterials() {
     if (!w) { w = { week: m.week, files: [], concepts: [], snippets: [], solved: [], ran: [], reviewed: 0, read: false }; weeks().push(w); }
     if (!w.files.includes(m.name)) w.files.push(m.name);
     for (const c of conceptsIn(m)) {
-      const at = c.where.slice(0, 4).map((n) => pageName(m, n)).filter(Boolean).join(", ");
+      const at = c.where.length ? pageName(m, c.where.slice(0, 4).join(", ")) : ""; // "슬라이드 1, 2, 3"
       const old = w.concepts.find((x) => x.id === c.id);
       if (old) old.score = Math.max(old.score, c.score); else w.concepts.push({ id: c.id, score: c.score, at });
     }

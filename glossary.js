@@ -58,7 +58,7 @@ function glossHTML(html) {
     return part.replace(GLOSS_RE, (w) => {
       if (used.has(w)) return w;
       used.add(w);
-      return `<button type="button" class="gl" data-gl="${w}">${w}</button>`;
+      return `<span role="button" tabindex="0" class="gl" data-gl="${w}">${w}</span>`; // button은 뒤의 조사("는")와 줄이 갈라진다
     });
   }).join("");
 }
@@ -80,7 +80,10 @@ document.addEventListener("click", (e) => {
   pop.style.left = Math.max(10, Math.min(r.left, vw - pop.offsetWidth - 10)) + "px";
   pop.style.top = (r.bottom + pop.offsetHeight + 12 < innerHeight ? r.bottom + 8 : r.top - pop.offsetHeight - 8) + "px";
 }, true);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideGloss(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideGloss();
+  else if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("gl")) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+}, true);
 window.addEventListener("scroll", () => { if (performance.now() - glossAt > 400) hideGloss(); }, { passive: true });
 window.addEventListener("hashchange", hideGloss);
 if (!keep.get(GLOSS_SEEN_KEY)) document.body.classList.add("gloss-new");

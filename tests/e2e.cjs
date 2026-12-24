@@ -299,6 +299,8 @@ test("에러 사전: 메시지를 통째로 붙여 넣으면 꼭 맞는 풀이 �
   await page.fill("#dict-search", "TypeError: not all arguments converted during string formatting");
   assert.deepEqual(await page.locator(".dict-item .title").allTextContents(), ["문자열에 % 계산을 했어요"]);
   assert.equal(await page.locator(".dict-item[open] .dict-ex").count(), 1);
+  await page.locator("#dict-list .dict-item[open] .gl").first().press("Enter"); // 자판만으로도 낱말 뜻이 열린다
+  assert.ok(await page.isVisible("#gloss-pop"));
 });
 
 test("카카오톡 안에서 열면 바깥 브라우저로 여는 길을 알려 준다", async (page, ctx) => {
