@@ -250,4 +250,60 @@ QUIZZES = [
       "B는 A를 물려받았고 hi를 새로 정했어요. super().hi()로 부모의 hi를 먼저 불러요."),
     q("클래스", 2, 'class Cat:\n    def __init__(self, name):\n        self.name = name\n\nc = Cat("나비")\nc.name = "초코"\nprint(c.name)\nprint(c.age)\n',
       "속성은 바깥에서 바꿀 수 있어요. 하지만 만든 적 없는 age를 꺼내면 AttributeError가 나요."),
+
+    # 개념마다 아홉 문제 이상이 되도록 더한 문제
+    q("출력·변수", 1, 'apple = 3\npear = apple + 2\nprint("배:", pear)\nprint("합:", apple + pear)\n',
+      "쉼표로 나눈 값 사이에는 빈칸이 한 칸 들어가요. pear에는 계산이 끝난 값 5가 들어 있어요."),
+    q("출력·변수", 2, 'x = 1\ny = 2\nx = y\ny = x\nprint(x, y)\n',
+      "x = y 를 하는 순간 x에 있던 1은 사라져요. 두 값을 바꾸려면 x, y = y, x 처럼 한 번에 써야 해요."),
+
+    q("조건문", 1, 'temp = 28\nif temp >= 30:\n    print("더움")\nelif temp >= 20:\n    print("딱 좋음")\nelif temp >= 10:\n    print("쌀쌀함")\n',
+      "위에서부터 보다가 처음 맞는 조건 하나만 실행해요. 28은 10 이상이기도 하지만 그 줄까지 가지 않아요."),
+    q("조건문", 2, 'a = 4\nb = 9\nif not a > b:\n    print(b - a)\nif a % 2 == 0 or b % 2 == 0:\n    print("짝수 있음")\n',
+      "a > b 가 거짓이라 not을 붙이면 참이에요. or는 둘 중 하나만 참이어도 참이에요."),
+
+    q("함수", 1, 'def bigger(a, b):\n    if a > b:\n        return a\n    return b\n\nprint(bigger(3, 8))\nprint(bigger(5, 5))\n',
+      "return을 만나면 함수가 바로 끝나요. 5 > 5 는 거짓이라 마지막 줄의 b를 돌려줘요."),
+    q("함수", 2, 'def change(n):\n    n = 100\n\nn = 1\nchange(n)\nprint(n)\n',
+      "함수 안의 n은 바깥의 n과 이름만 같은 다른 변수예요. 안에서 바꿔도 바깥은 그대로예요."),
+    q("함수", 2, 'def total(*nums):\n    s = 0\n    for n in nums:\n        s += n\n    return s\n\nprint(total(1, 2, 3))\nprint(total())\n',
+      "*nums는 값을 몇 개 넣든 묶어서 받아요. 하나도 안 넣으면 반복이 한 번도 안 돌아서 0이에요."),
+
+    q("변수 범위 (global)", 1, 'count = 0\ndef up():\n    global count\n    count += 1\n\nup()\nup()\nup()\nprint(count)\n',
+      "global이 있으면 함수 안에서 바깥의 count를 바꿔요. 세 번 불렀으니 3이에요."),
+    q("변수 범위 (global)", 2, 'a = 1\ndef f(a):\n    a += 10\n    return a\n\nprint(f(5))\nprint(a)\n',
+      "괄호 안의 a는 함수 안에서만 쓰는 변수예요. 5를 받아 15를 돌려주고, 바깥의 a는 1 그대로예요."),
+    q("변수 범위 (global)", 2, 'box = []\ndef put(x):\n    box.append(x)\n\nput("펜")\nput("컵")\nprint(box)\n',
+      "box에 새 값을 넣는 = 가 없고, 있는 리스트에 더하기만 해서 global이 없어도 돼요."),
+    q("변수 범위 (global)", 3, 'n = 1\ndef a():\n    global n\n    n = n * 3\ndef b():\n    n = 50\n\na()\nb()\na()\nprint(n)\n',
+      "b()의 n은 그 함수 안에만 있어요. 바깥의 n은 a()를 부를 때만 세 배가 돼서 1, 3, 9로 바뀌어요."),
+
+    q("파일 입출력", 1, 'f = open("a.txt", "w")\nf.write("빵\\n우유\\n")\nf.close()\n\nf = open("a.txt", "r")\nlines = f.readlines()\nf.close()\nprint(len(lines))\nprint(lines[1].strip())\n',
+      "readlines()는 줄마다 하나씩 담은 리스트를 줘요. 번호는 0부터라서 lines[1]은 둘째 줄이에요."),
+    q("파일 입출력", 2, 'with open("a.txt", "w") as f:\n    for i in range(3):\n        f.write(str(i))\n\nwith open("a.txt", "r") as f:\n    print(f.read())\n',
+      "write()는 print()와 달리 줄을 바꾸지 않아서 숫자가 붙어요. with를 쓰면 저절로 닫혀요."),
+    q("파일 입출력", 3, 'f = open("a.txt", "w")\nf.write("하나")\nf.close()\n\nf = open("a.txt", "r")\nprint(f.read())\nprint(f.read() + "끝")\nf.close()\n',
+      "한 번 끝까지 읽으면 읽는 자리가 파일 끝에 있어요. 다시 read() 하면 빈 문자열이 나와요."),
+
+    q("예외 처리", 1, 'try:\n    print(int("5") + 1)\nexcept ValueError:\n    print("숫자 아님")\nelse:\n    print("잘 됨")\n',
+      "에러가 안 나면 except는 건너뛰고 else를 실행해요."),
+    q("예외 처리", 2, 'def safe(x):\n    try:\n        return 10 / x\n    except ZeroDivisionError:\n        return "안 됨"\n\nprint(safe(4))\nprint(safe(0))\n',
+      "0으로 나누면 에러가 나고, except의 return이 대신 값을 돌려줘요. / 의 결과는 늘 소수예요."),
+    q("예외 처리", 3, 'try:\n    age = -3\n    if age < 0:\n        raise ValueError("나이는 0 이상")\n    print("통과")\nexcept ValueError as e:\n    print("에러:", e)\n',
+      "raise는 일부러 에러를 내는 말이에요. 에러에 적어 둔 글이 e에 담겨서 나와요."),
+
+    q("클래스", 2, 'class Pen:\n    color = "검정"\n\na = Pen()\nb = Pen()\na.color = "빨강"\nprint(a.color, b.color)\n',
+      "a.color에 넣은 값은 a에만 생겨요. b는 클래스에 적어 둔 값을 그대로 봐요."),
+    q("클래스", 2, 'class Dog:\n    def __init__(self, name):\n        self.name = name\n    def __str__(self):\n        return self.name + "(강아지)"\n\nprint(Dog("콩이"))\n',
+      "print()에 객체를 넣으면 __str__이 돌려준 글자가 나와요."),
+
+    q("반복문 (while)", 1, 'money = 5000\nday = 0\nwhile money >= 1500:\n    money -= 1500\n    day += 1\nprint(day, money)\n',
+      "5000에서 1500씩 세 번 빼면 500이 남아요. 500은 1500보다 작아서 거기서 멈춰요."),
+    q("반복문 (while)", 2, 'n = 0\nwhile n < 5:\n    n += 1\n    if n == 2:\n        continue\n    if n == 4:\n        break\n    print(n)\nprint("끝", n)\n',
+      "2일 때는 continue로 print를 건너뛰고, 4일 때는 break로 반복을 끝내요. 그래서 1과 3만 나와요."),
+
+    q("튜플·딕셔너리", 1, 'price = {"빵": 1500, "우유": 1200}\nprice["빵"] = 2000\nprice["귤"] = 500\nprint(len(price))\nprint(price["빵"] + price["귤"])\n',
+      "이미 있는 키에 넣으면 값이 바뀌고, 없는 키에 넣으면 새로 생겨요. 그래서 개수는 3이에요."),
+    q("튜플·딕셔너리", 2, 'score = {"국어": 80, "수학": 95}\nfor name, point in score.items():\n    if point > 90:\n        print(name, point)\nprint(score.get("영어", 0))\n',
+      "items()는 키와 값을 함께 꺼내요. get()은 키가 없으면 에러 대신 두 번째에 적은 0을 줘요."),
 ]
