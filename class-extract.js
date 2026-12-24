@@ -17,6 +17,8 @@ const CODE_PATTERNS = [
   /^print\s*\(/, /^[A-Za-z_][\w.]*(\[.*?\])*\s*([+\-*/%]|\/\/|\*\*)?=(?!=)\s*\S/,
   /^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)+\s*=(?!=)\s*\S/,
   /^[A-Za-z_][\w.]*(\[.*?\])*\.\w+\s*\(.*\)$/, /^[A-Za-z_]\w*\s*\(.*\)$/,
+  // 자료에 '잘못된 예'로 나오는, 콜론을 빠뜨린 줄
+  /^for\s+\w+\s+in\s+range\s*\(.*\)$/, /^def\s+\w+\s*\([\w\s,=]*\)$/, /^(if|elif|while)\s+[\w.]+\s*(==|!=|<=|>=|<|>)\s*[\w."]+$/,
 ];
 const HANGUL = /[ㄱ-ㅎㅏ-ㅣ가-힣]/;
 
@@ -51,7 +53,9 @@ function rebuildIndent(lines) {
   const stack = [lines[0].x];
   let opens = false, depth = 0;
   for (const l of lines) {
+    if (l.quoted) { out.push(" ".repeat(Math.max(0, Math.round((l.x - stack[0]) / l.unit))) + l.text.trim()); continue; } // 여러 줄 문자열의 속은 보이는 대로
     const text = l.text.trim(), tol = l.unit * 1.2, bone = skeleton(text);
+    if (!text) { out.push(""); continue; }
     if (depth > 0) { // 괄호가 아직 안 닫힌 줄은 이어지는 줄
       out.push("    ".repeat(stack.length - (/^[)\]}]/.test(text) ? 1 : 0)) + text);
       depth = Math.max(0, depth + bracketDepth(bone));
@@ -65,7 +69,7 @@ function rebuildIndent(lines) {
       if (stack.length === 1 && l.x < stack[0] - tol) stack[0] = l.x;
     }
     out.push("    ".repeat(stack.length - 1) + text);
-    if (!text.startsWith("#")) { depth = Math.max(0, bracketDepth(bone)); opens = depth === 0 && /:$/.test(bone); }
+    if (!text.startsWith("#")) { depth = Math.max(0, bracketDepth(bone)); opens = depth === 0 && (/:$/.test(bone) || /^(for|while|if|elif|def)\b[^:]*$/.test(bone)); }
   }
   return out.join("\n") + "\n";
 }
@@ -81,6 +85,14 @@ function stripLineNumbers(lines) {
     : nums[i] ? { ...l, text: "" } : l);
 }
 
+// 세 겹 따옴표가 이 줄에서 열리고 안 닫혔으면 그 따옴표를 돌려준다. 여는 줄은 코드이거나 설명 문자열의 첫 줄이어야 한다.
+function openQuote(text) {
+  const t = text.trim().replace(/("""|''').*?\1/g, '""'), m = t.match(/"""|'''/);
+  if (!m) return null;
+  const before = t.slice(0, m.index);
+  return !before || /^(print\s*\(|return\b|[A-Za-z_]\w*\s*=)\s*f?$/.test(before.trim()) ? m[0] : null;
+}
+
 const cleanText = (s) => SUSPICIOUS.reduce((t, r) => (r.to === "    " ? t : t.replace(r.re, r.to)), s).replace(/[\u200b-\u200d\ufeff\u00ad]/g, "");
 
 // 코랩·주피터 칸 앞의 [1], In [1]: (사진에서는 [를 (로 읽기도 한다)
@@ -92,8 +104,12 @@ function joinWrapped(lines) {
   for (const l of lines) {
     const prev = out[out.length - 1], bone = prev ? skeleton(prev.text) : "";
     if (prev && !/"""|'''/.test(prev.text) && l.text.trim()) {
-      const open = /["']/.test(bone.replace(/""/g, "")), hanging = bracketDepth(bone) === 0 && /[+\-*/%]$|\b(and|or|not)$/.test(bone);
-      if (open || hanging) {
+      const open = /["']/.test(bone.replace(/""/g, "")), level = bracketDepth(bone) === 0;
+      const hanging = level && /[+\-*/%=]$|\b(and|or|not|in|as)$/.test(bone);
+      // 콜론이 나오기 전에 꺾인 줄 (with open(...) as / f:), 계산 기호로 시작하는 줄. 다음 줄이 혼자서도 코드면 꺾인 게 아니다.
+      const next = l.text.trim(), alone = lineKind(next) === "code";
+      const cut = level && !alone && (/^(if|elif|while|for|with|def|class)\b[^:]*$/.test(bone) && /:$/.test(skeleton(next)) || lineKind(prev.text) === "code" && /^([+*/%]|(and|or|in|else)\b)\s*[\w("']/.test(next));
+      if (open || hanging || cut) {
         const text = prev.text.trimEnd() + " " + l.text.trim(), both = skeleton(text);
         if (!/["']/.test(both.replace(/""/g, "")) && lineKind(text) === "code") { out[out.length - 1] = { ...prev, text }; continue; }
       }
@@ -117,7 +133,12 @@ function findSnippets(pages) {
         if (cur.some((l) => lineKind(l.text) === "code")) found.push({ page: page.n, code: rebuildIndent(cur) });
         cur = []; depth = 0; quote = null;
       };
-      for (let l of lines) {
+      for (let [at, l] of lines.entries()) {
+        if (quote) { // 여러 줄 문자열이 닫힐 때까지는 한글이어도 코드다
+          cur.push({ ...l, quoted: true, joined: true });
+          if (l.text.includes(quote)) { depth = Math.max(0, depth + bracketDepth(skeleton(l.text.slice(l.text.lastIndexOf(quote) + 3)))); quote = null; }
+          continue;
+        }
         if (prompted) { // 대화형 실행 화면(>>>)은 입력한 줄만 코드다
           const m = l.text.match(/^(\s*)(>>>|\.\.\.)\s?(.*)$/);
           if (!m) continue;
@@ -129,8 +150,13 @@ function findSnippets(pages) {
           l = { ...l, x: l.bodyX ?? l.x + cell[0].length * l.unit, text: l.text.slice(cell[0].length) };
         }
         const kind = lineKind(l.text);
-        if (depth > 0 || quote) l.joined = true;
-        if (kind === "blank") continue;
+        const opening = openQuote(l.text), docstring = cur.length && /^("""|''')/.test(l.text.trim());
+        if (depth > 0 || docstring && (!opening || /:$/.test(cur[cur.length - 1].text.trim()))) l.joined = true;
+        if (opening && (l.joined || !docstring && !/^("""|''')/.test(l.text.trim())) && lines.slice(at + 1, at + 40).some((x) => x.text.includes(opening))) {
+          quote = opening; cur.push({ ...l, joined: true }); depth = Math.max(0, depth + bracketDepth(skeleton(l.text.slice(0, l.text.indexOf(opening)))));
+          continue;
+        }
+        if (kind === "blank") { if (cur.length && !depth && cur[cur.length - 1].text) cur.push({ ...l, text: "" }); continue; } // 함수 사이의 빈 줄은 살려 둔다
         if (kind === "code" || kind === "comment" || l.joined) {
           cur.push(l);
           const bone = skeleton(l.text);
@@ -186,12 +212,13 @@ function pdfLines(items) {
     for (const g of r.parts) {
       if (g.space) { spaced = true; continue; }
       const gap = s ? g.x - s.end : 0;
+      const mixed = s && HANGUL.test(s.text.at(-1)) !== HANGUL.test(g.text[0]); // 한글과 영어 사이를 자동으로 벌리는 프로그램이 있다 (글자 크기의 1/4)
       const label = s && /^(\d{1,3}|>>>|\.\.\.|(In ?)?\[ ?\d{1,3} ?\]:?)$/.test(s.text.trim()); // 줄 번호나 >>> 뒤는 멀어도 한 줄
       // 코드 바로 옆 칸의 설명글: 글머리표·화살표로 시작하거나, 코드가 끝난 뒤 멀찍이 나오는 한글 문장
       const aside = s && !label && gap > g.size * 1.1 && (/^[•▪■□▶▷○●◦‣◆➢✓✔←→⇐⇒]/.test(g.text) || isAside(s.text, r.parts.slice(r.parts.indexOf(g))));
       if (s && !aside && gap < g.size * (label ? 12 : 2.5)) {
         if (label) s.bodyX = g.x;
-        s.text += ((spaced && gap > g.size * 0.12 || gap > g.size * 0.6) && !/\s$/.test(s.text) ? " " : "") + g.text;
+        s.text += ((spaced && gap > g.size * (mixed ? 0.26 : 0.12) || gap > g.size * 0.6) && !/\s$/.test(s.text) ? " " : "") + g.text;
         s.end = Math.max(s.end, g.end);
       } else { s = { x: g.x, y: r.y, end: g.end, size: g.size, unit: g.unit, text: g.text }; segs.push(s); }
       spaced = false;

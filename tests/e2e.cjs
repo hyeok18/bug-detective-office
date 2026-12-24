@@ -242,10 +242,15 @@ test("자료 글: 코랩 칸 번호, >>> 화면, 두 줄로 꺾인 코드", asyn
   const got = await page.evaluate(() => {
     const read = (text) => findSnippets([{ n: 1, lines: text.split("\n").map((t) => ({ text: t.trimStart(), x: (t.length - t.trimStart().length) * 10, unit: 10, block: 0 })) }]).map((s) => s.code.trimEnd());
     return [read("[1] total = 0\n    for i in range(3):\n        total += i\n    print(total)"), read("In [2]: a = 1\nIn [3]: print(a)\n1"),
-      read(">>> x = 5\n>>> print(x)\n5"), read('msg = "안녕 " + name + "님,\n반가워요"\nprint(msg)'), read('print("안녕)\nprint("끝")')];
+      read(">>> x = 5\n>>> print(x)\n5"), read('msg = "안녕 " + name + "님,\n반가워요"\nprint(msg)'), read('print("안녕)\nprint("끝")'),
+      read('def add(a, b):\n    """두 수를 더한다\n    a, b: 숫자\n    """\n    return a + b\n두 수를 더하는 함수'), read('menu = """1. 라면\n2. 김밥"""\nprint(menu)'), read("for i in range(5)\n    print(i)\n콜론을 빠뜨린 예"),
+      read("with open('memo.txt') as\nf:\n    print(f.read())"), read("total = 3\n+ 4\nif total > 3\nand total < 9:\n    print(total)"), read("for i in range(3)\nif i > 1:\n    print(i)"),
+      read("def a():\n    print(1)\n\n\na()\n\n실행해 봅시다")];
   });
   assert.deepEqual(got, [["total = 0\nfor i in range(3):\n    total += i\nprint(total)"], ["a = 1", "print(a)"], ["x = 5\nprint(x)"],
-    ['msg = "안녕 " + name + "님, 반가워요"\nprint(msg)'], ['print("안녕)\nprint("끝")']]);
+    ['msg = "안녕 " + name + "님, 반가워요"\nprint(msg)'], ['print("안녕)\nprint("끝")'],
+    ['def add(a, b):\n    """두 수를 더한다\n    a, b: 숫자\n    """\n    return a + b'], ['menu = """1. 라면\n2. 김밥"""\nprint(menu)'], ["for i in range(5)\n    print(i)"],
+    ["with open('memo.txt') as f:\n    print(f.read())"], ["total = 3 + 4\nif total > 3 and total < 9:\n    print(total)"], ["for i in range(3)\nif i > 1:\n    print(i)"], ["def a():\n    print(1)\n\na()"]]);
 });
 
 test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
