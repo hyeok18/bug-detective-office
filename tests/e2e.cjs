@@ -675,6 +675,9 @@ test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, 
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.reload(); await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
   await start(page, "grade", "boundary");
+  // 저장소 이름이 index.html의 ?v=와 같아야 판이 바뀔 때 옛 파일이 섞이지 않는다
+  const v = await page.evaluate(() => new URL(document.querySelector('script[src*="app.js"]').src).searchParams.get("v"));
+  assert.ok((await page.evaluate(() => caches.keys())).includes("bdo-site-" + v));
   await ctx.setOffline(true);
   await page.goto(page.url().split("#")[0]); await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
   await start(page, "grade", "boundary"); await solveCurrent(page);
