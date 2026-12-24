@@ -127,7 +127,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if (!localStorage.getItem(TOUR_KEY) && !h.startsWith("share=") && h !== "hack") setTimeout(openTour, 600);
+  if (!localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
@@ -447,7 +447,8 @@ const MUTE_KEY = "bug-detective-office-muted";
 let muted = localStorage.getItem(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
-  b.textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
+  b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
+  b.setAttribute("aria-label", muted ? "꽥 소리 꺼짐" : "꽥 소리 켜짐");
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
 }
@@ -498,12 +499,24 @@ function backupSave() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   $("#backup-msg").textContent = `백업 파일을 저장했어요. (만든 사건 ${store.data.myPrograms.length}개)`;
 }
+// 남이 고친 백업 파일이 섞여도 화면이 깨지지 않게, 숫자가 있어야 할 자리는 숫자로 맞춘다.
+function numbersOnly(d) {
+  const num = (o, keys) => { for (const k of keys) o[k] = Number(o[k]) || 0; };
+  const each = (o, keys) => Object.values(o || {}).forEach((v) => v && typeof v === "object" && num(v, keys));
+  each(d.stats, ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]);
+  each(d.quiz, ["ok", "no"]);
+  each(d.errorsMet, ["count"]);
+  each(d.exams, ["t", "ok", "n", "sec"]);
+  each(d.weeks, ["week", "reviewed"]);
+  if (d.solved) num(d.solved, Object.keys(d.solved));
+}
 async function backupLoad(file) {
   const msg = $("#backup-msg");
   try {
     const payload = JSON.parse(await file.text());
     const d = payload && payload.app === "bug-detective-office" ? payload.data : null;
     if (!d || typeof d !== "object") throw new Error("형식");
+    numbersOnly(d);
     const mine = store.data;
     // 합치기: 만든 사건은 이름+코드가 같으면 하나만, 통계는 더 많이 푼 쪽을 남긴다.
     const seen = new Set(mine.myPrograms.map((p) => p.title + "\u0000" + p.code));
@@ -516,6 +529,10 @@ async function backupLoad(file) {
       if (!mine.stats[k] || (v.attempts || 0) > (mine.stats[k].attempts || 0)) mine.stats[k] = v;
     }
     for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
+    for (const [k, v] of Object.entries(d.solved || {})) mine.solved[k] = Math.max(mine.solved[k] || 0, v);
+    mine.quiz ||= {};
+    for (const [k, v] of Object.entries(d.quiz || {})) if (!mine.quiz[k] || v.ok > mine.quiz[k].ok) mine.quiz[k] = v;
+    if (Array.isArray(d.exams) && d.exams.length > (mine.exams || []).length) mine.exams = d.exams;
     if (Array.isArray(d.history) && d.history.length > mine.history.length) mine.history = d.history;
     // 주차별 공부: 없는 주차는 그대로 넣고, 있는 주차는 없는 코드만 더한다.
     mine.weeks ||= [];
@@ -546,3 +563,22 @@ document.addEventListener("click", (e) => {
 $("#backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) backupLoad(f); e.target.value = ""; });
 // 브라우저가 저장 공간이 부족할 때 기록을 먼저 지우지 않도록 부탁해 둔다 (지원하는 브라우저만).
 try { navigator.storage?.persist?.(); } catch { /* 무시 */ }
+
+// ------------------------------------------------------------------
+// 5. 휴대폰 메뉴 여닫기
+// ------------------------------------------------------------------
+function setMenu(open) {
+  document.body.classList.toggle("menu-open", open);
+  $("#menu-btn").setAttribute("aria-expanded", String(open));
+  $("#menu-btn").textContent = open ? "닫기" : "메뉴";
+}
+$("#menu-btn").addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+$(".menu").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+
+// ------------------------------------------------------------------
+// 6. 한 번 열어 본 뒤에는 인터넷이 끊겨도 쓸 수 있게 (sw.js)
+// ------------------------------------------------------------------
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 없어도 사이트는 그대로 된다 */ }));
+}

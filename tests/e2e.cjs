@@ -1,0 +1,326 @@
+// 실제 브라우저로 사이트를 눌러 보는 시험.
+//   node tests/e2e.cjs            (Playwright가 있어야 한다: npm i -g playwright)
+//   node tests/e2e.cjs 휴대폰      (이름에 이 말이 들어간 시험만)
+const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
+const { chromium, devices } = require("playwright");
+
+const ROOT = path.join(__dirname, "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
+const server = http.createServer((req, res) => {
+  let p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (p.endsWith(path.sep)) p += "index.html";
+  fs.readFile(p, (err, data) => { res.writeHead(err ? 404 : 200, { "content-type": TYPES[path.extname(p)] || "application/octet-stream" }); res.end(data); });
+});
+const PHONE = { ...devices["iPhone 13"] }; delete PHONE.defaultBrowserType;
+const tests = [];
+const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });
+
+// ── 도우미 ──
+const solveCurrent = async (page) => { // 지금 사건을 사람이 누르는 순서대로 끝까지 푼다
+  await page.click("#btn-run");
+  const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
+  await page.click(`#code-view [data-line="${c.line}"]`);
+  await page.waitForSelector("#motive-panel:not(.hidden)");
+  await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
+  const lines = c.code.split("\n"); lines[c.line - 1] = c.original;
+  await page.fill("#editor", ["global", "reset"].includes(c.kind) ? c.good : lines.join("\n"));
+  await page.click('[data-action="check-fix"]');
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+};
+const start = (page, id, kind) => page.evaluate(([i, k]) => startCase(state.programs.find((p) => p.id === i), { kind: k }), [id, kind])
+  .then(() => page.waitForFunction((i) => state.cur?.prog.id === i && document.querySelector("#code-view .code-line"), id));
+
+// ── 시험 ──
+test("처음 온 사람: 연습 사건을 끝까지", async (page) => {
+  await page.click("#tour-first");
+  await page.click("#coach-next");
+  await page.click("#btn-run");
+  await page.click("#coach-next");
+  await page.click('#code-view [data-line="2"]');
+  await page.click('#code-view [data-line="1"]');
+  await page.click('[data-motive="1"]');
+  await page.fill("#editor", 'print("안녕하세요")\nprint("반가워요")\n');
+  await page.click('[data-action="check-fix"]');
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  await page.click("#coach-next");
+  await page.waitForFunction(() => state.cur?.prog.id === "receipt");
+}, { fresh: true });
+
+test("사건 풀기, 체포 기록, 다음 사건", async (page) => {
+  await page.click('#home-new [data-action="first-case"]');
+  await page.waitForFunction(() => state.cur);
+  assert.ok(!(await page.textContent("#case-title")).includes("사건"), "제목이 답을 알려 주면 안 된다");
+  await solveCurrent(page);
+  assert.match(await page.textContent("#solved-panel"), /사건 해결/);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem(STORE_KEY)).solved.receipt), 1);
+  await page.click('[data-action="line-quiz"]');
+  await page.waitForSelector("[data-lineq]");
+  await page.click(`[data-lineq="${await page.evaluate(() => state.cur.lineQuiz.options.findIndex((o) => o.correct))}"]`);
+  await page.waitForSelector("#line-quiz-why:not(.hidden)");
+  await page.click('[data-action="next-case"]');
+  await page.waitForFunction(() => state.cur.prog.id !== "receipt");
+  await page.click('.brand span'); await page.click('.menu [data-nav="journal"]');
+  await page.waitForFunction(() => document.querySelectorAll(".wanted.got").length === 1);
+});
+
+test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
+  await start(page, "grade", "boundary");
+  await page.click("#btn-clue");
+  assert.equal(await page.locator(".clue").count(), 0, "실행하기 전에는 단서가 없다");
+  await page.click("#btn-run");
+  for (let i = 0; i < 3; i++) await page.click("#btn-clue");
+  assert.equal(await page.locator(".clue").count(), 3);
+  await page.click("#btn-clue");
+  await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  assert.match(await page.textContent("#solved-panel h3"), /브라운과 함께/);
+});
+
+test("새로고침해도 고치던 코드가 남는다", async (page) => {
+  await start(page, "coins", "division");
+  await page.click("#btn-run");
+  await page.evaluate(() => pickLine(state.cur.c.culprits[0]));
+  await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
+  await page.fill("#editor", "# 고치는 중");
+  await page.reload();
+  await page.waitForSelector("#editor-wrap:not(.hidden)");
+  assert.equal(await page.inputValue("#editor"), "# 고치는 중");
+});
+
+test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
+  await start(page, "average", "boundary");
+  await page.click("#btn-run");
+  await page.click('[data-action="cctv-case"]');
+  await page.waitForSelector(".cctv.playable", { timeout: 60000 });
+  await page.keyboard.press("ArrowRight");
+  assert.match(await page.textContent("#cam-count"), /장면 2 /);
+  assert.match(await page.textContent("#cam-vars .changed"), /scores/);
+  await page.keyboard.press("Escape");
+  assert.ok(await page.locator("#cctv").isHidden());
+  await page.evaluate(() => openCctv({ code: 'print("a' }));
+  await page.waitForFunction(() => /끝까지 먼저 읽어요/.test(document.querySelector("#cam-say").textContent));
+});
+
+test("결과 맞히기: 모든 문제의 정답이 정답으로, 가까운 오답은 이유와 함께", async (page) => {
+  await page.click('.menu [data-nav="predict"]');
+  await page.waitForSelector("#pr-code .code-line");
+  await page.click('[data-pr="check"]');
+  assert.match(await page.textContent("#pr-result"), /먼저 적어/);
+  const bad = await page.evaluate(() => predict.all.filter((q) => {
+    showQuiz(q); $("#pr-answer").value = q.output; $("#pr-error").checked = !!q.error; checkQuiz(); return !predict.done;
+  }).map((q) => q.code));
+  assert.deepEqual(bad, []);
+  const hint = await page.evaluate(() => {
+    showQuiz(predict.all.find((q) => q.code.includes('print(d["apple"])')));
+    $("#pr-answer").value = "'사과'\n{'apple': '사과', 'pear': '배'}"; checkQuiz(); return $("#pr-result").textContent;
+  });
+  assert.match(hint, /따옴표/);
+  await page.click("#pr-give");
+  await page.click("#pr-next");
+});
+
+test("모의시험: 새로고침해도 이어지고, 점수와 틀린 문제가 맞다", async (page) => {
+  await page.click('.menu [data-nav="predict"]');
+  await page.selectOption("#ex-upto", { label: "반복문 (while)까지" });
+  await page.click('[data-ex="start"]');
+  const concepts = await page.evaluate(() => exam.cur.keys.map((k) => state.course.indexOf(quizOf(k).concept)));
+  assert.equal(concepts.length, 10);
+  assert.ok(Math.max(...concepts) <= await page.evaluate(() => state.course.indexOf("반복문 (while)")));
+  for (let i = 0; i < 10; i++) {
+    const q = await page.evaluate(() => { const x = quizOf(exam.cur.keys[exam.cur.at]); return { out: x.output, err: !!x.error }; });
+    if (i !== 3) { await page.fill("#ex-answer", q.out); if (q.err) await page.check("#ex-error"); }
+    if (i === 5) { await page.reload(); await page.waitForSelector("#ex-answer"); assert.equal(await page.inputValue("#ex-answer"), q.out.replace(/\r/g, "")); }
+    await page.click('[data-ex="next"]');
+  }
+  assert.match(await page.textContent(".ex-score"), /^9 \/ 10/);
+  assert.equal(await page.locator(".ex-item.no").count(), 1);
+  await page.click('[data-ex="again"]');
+  assert.equal(await page.evaluate(() => exam.cur.keys.length), 1);
+});
+
+test("수사 일지를 그림으로 저장", async (page) => {
+  await page.click('.menu [data-nav="journal"]');
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click('[data-action="share-card"]')]);
+  assert.match(file.suggestedFilename(), /\.png$/);
+  assert.ok(fs.statSync(await file.path()).size > 50000);
+});
+
+test("내 코드로 사건 만들기, 링크로 보내기", async (page) => {
+  await page.click('.menu [data-nav="maker"]');
+  await page.fill("#maker-code", "x = 3\nprint(“안녕”)\n");
+  await page.click('[data-action="fix-paste"]');
+  assert.equal(await page.inputValue("#maker-code"), 'x = 3\nprint("안녕")');
+  await page.click('[data-action="maker-sample"]');
+  await page.click('[data-action="make-cases"]');
+  await page.waitForSelector(".share input", { timeout: 60000 });
+  const link = await page.inputValue(".share input");
+  await page.click('[data-action="play-made"]');
+  await page.waitForFunction(() => state.cur);
+  await solveCurrent(page);
+  await page.goto(link); await page.reload();
+  await page.waitForSelector('[data-action="play-made"]', { timeout: 60000 });
+});
+
+test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
+  await page.click('.menu [data-nav="class"]');
+  await page.setInputFiles("#class-file", { name: "3주차_반복문.py", mimeType: "text/x-python", buffer: Buffer.from("total = 0\nfor i in range(1, 6):\n    total = total + i\nprint('합계', total)\n") });
+  await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
+  await page.click('[data-action="class-save"]');
+  await page.waitForSelector("#wk-run");
+  assert.match(await page.textContent("#class-week h2"), /3주차/);
+  await page.click('[data-action="class-run"]');
+  await page.waitForFunction(() => /합계 15/.test(document.querySelector("#class-out").textContent));
+  await page.click('[data-action="class-cctv"]');
+  await page.waitForSelector(".cctv.playable");
+  await page.click("#cam-close");
+  await page.click('[data-action="class-case"]');
+  await page.waitForFunction(() => state.cur);
+  await solveCurrent(page);
+  await page.click('[data-action="next-case"]');
+  await page.waitForFunction(() => !state.cur.solved && state.cur.opts.week === 3);
+});
+
+test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그대로 찾는다", async (page, ctx) => {
+  const programs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/programs.json"), "utf8"));
+  const h = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const looks = [
+    (p) => `<h1>${h(p.concept)}</h1><div style="display:flex;gap:60px"><pre>${h(p.code)}</pre><div><p>• 조건이 참일 때 실행</p><p>• 반복 횟수를 확인</p></div></div>`,
+    (p) => `<h1>${h(p.concept)}</h1><p>코드 설명</p><div style="font:18px sans-serif;white-space:pre-wrap">${h(p.code)}</div>`,
+  ];
+  const paper = await ctx.newPage();
+  for (const look of looks) {
+    await paper.setContent('<style>@page{size:1000px 750px;margin:30px}section{break-after:page}pre{font:18px monospace}</style>' + programs.map((p) => `<section>${look(p)}</section>`).join(""));
+    const data = (await paper.pdf({ preferCSSPageSize: true })).toString("base64");
+    const found = await page.evaluate(async (b) => findSnippets((await readPdf(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "x.pdf"))).pages).map((s) => s.code), data);
+    const tidyCode = (c) => c.split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+    const all = new Set(found.map(tidyCode));
+    assert.deepEqual(programs.filter((p) => !all.has(tidyCode(p.code))).map((p) => p.id), []);
+  }
+});
+
+test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
+  await page.click('.menu [data-nav="cases"]');
+  await page.click('[data-nav="team"]');
+  await page.selectOption("#team-upto", { label: "조건문까지" });
+  await page.click('[data-team="make"]');
+  await page.waitForSelector('[data-team="go"]');
+  const link = await page.inputValue("#team-link");
+  const same = (p) => p.evaluate(async () => (await teamCases(team.code)).map((x) => [x.prog.id, x.c.kind, x.c.culprits[0], x.c.level]));
+  const mine = await same(page);
+  const friend = await ctx.newPage(); // 다른 사람이 링크를 연 것처럼
+  await friend.goto(link);
+  await friend.waitForSelector('[data-team="go"]');
+  assert.deepEqual(await same(friend), mine);
+  assert.deepEqual(mine.map((x) => x[3]), [1, 1, 1, 2, 2]);
+  assert.equal(new Set(mine.map((x) => x[0])).size, 5);
+  await friend.close();
+  await page.click('[data-team="go"]');
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction((n) => state.cur?.opts.team && !state.cur.solved && store.data.team.done.length === n && document.querySelector("#code-view .code-line"), i);
+    if (i === 1) { await page.click("#btn-run"); await page.waitForFunction(() => state.cur.ran); await page.click("#btn-clue"); await page.reload(); await page.waitForFunction(() => state.cur?.opts.team && state.cur.clue === 1 && state.cur.step === 3); }
+    await solveCurrent(page);
+    await page.click('[data-action="next-case"]');
+  }
+  await page.waitForSelector(".team-list");
+  assert.equal(await page.locator(".team-list li").count(), 5);
+  assert.match(await page.evaluate(() => teamText(teamLog())), /단서 1번/);
+});
+
+test("백업을 저장하고 새 브라우저에서 불러오기", async (page) => {
+  await start(page, "cafe", "convert"); await solveCurrent(page);
+  await page.evaluate(() => (location.hash = "journal"));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-action="backup-save"]')]);
+  const file = await dl.path();
+  page.once("dialog", (d) => d.accept());
+  await page.click('[data-action="reset-journal"]');
+  assert.equal(await page.locator(".wanted.got").count(), 0);
+  await page.setInputFiles("#backup-file", { name: "b.json", mimeType: "application/json", buffer: fs.readFileSync(file) });
+  await page.waitForFunction(() => document.querySelectorAll(".wanted.got").length === 1);
+  assert.equal(await page.evaluate(() => store.data.solved.cafe), 1);
+});
+
+test("약점 사건, 오늘의 사건, 수배 명단에서 시작", async (page) => {
+  await page.evaluate(() => { store.data.stats.global = { attempts: 1, solo: 0, helped: 1, wrongPicks: 3, wrongMotives: 1 }; store.save(); location.hash = "journal"; });
+  await page.click('#view-journal [data-action="weak-case"]');
+  await page.waitForFunction(() => state.cur?.c.kind === "global");
+  await page.evaluate(() => dailyCase());
+  await page.waitForFunction(() => state.cur?.opts.daily);
+  const first = await page.evaluate(() => state.cur.c.code);
+  await page.evaluate(() => dailyCase()); await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => state.cur.c.code), first);
+  await page.evaluate(() => (location.hash = "journal"));
+  await page.click('[data-kind="infinite"]');
+  await page.waitForFunction(() => state.cur?.c.kind === "infinite");
+  await solveCurrent(page);
+});
+
+test("자판만으로 사건 풀기", async (page) => {
+  await start(page, "receipt", "quoted_var");
+  await page.focus("#btn-run"); await page.keyboard.press("Enter");
+  await page.focus(`#code-view [data-line="${await page.evaluate(() => state.cur.c.culprits[0])}"]`);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#motive-panel:not(.hidden)");
+});
+
+test("끝나지 않는 코드를 넣어도 화면이 살아 있다", async (page) => {
+  await start(page, "battery", "infinite");
+  await page.evaluate(() => { runCase(); goArrest("시험"); setEditor($("#editor"), "while True:\n    pass\n"); });
+  await page.click('[data-action="check-fix"]');
+  await page.waitForFunction(() => /끝나지 않아요/.test(document.querySelector("#scene").textContent), null, { timeout: 60000 });
+});
+
+test("휴대폰: 옆으로 밀리지 않고, 메뉴와 기호 줄이 된다", async (page) => {
+  await page.tap("#menu-btn"); await page.tap('.menu [data-nav="cases"]');
+  assert.ok(await page.locator(".menu").isHidden());
+  await start(page, "account", "self"); await page.tap("#btn-run");
+  await page.evaluate(() => goArrest("시험"));
+  await page.evaluate(() => { const e = $("#editor"); e.value = "if x"; e.dispatchEvent(new Event("input")); e.setSelectionRange(4, 4); });
+  await page.locator(".code-panel .symbols button", { hasText: /^:$/ }).tap();
+  await page.locator(".code-panel .symbols button", { hasText: "들여쓰기" }).tap();
+  assert.equal(await page.inputValue("#editor"), "    if x:");
+  for (const v of ["home", "cases", "case", "predict", "class", "maker", "journal", "dictionary"]) {
+    await page.evaluate((h) => (location.hash = h), v); await page.waitForTimeout(150);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(over <= 0, `${v} 화면이 ${over}px 넘침`);
+  }
+}, { phone: true });
+
+test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, ctx) => {
+  await page.evaluate(() => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready));
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.reload(); await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
+  await start(page, "grade", "boundary");
+  await ctx.setOffline(true);
+  await page.goto(page.url().split("#")[0]); await page.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
+  await start(page, "grade", "boundary"); await solveCurrent(page);
+});
+
+(async () => {
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const todo = tests.filter((t) => !process.argv[2] || t.name.includes(process.argv[2]));
+  let failed = 0;
+  const worker = async () => {
+    for (let t; (t = todo.shift());) {
+      const ctx = await browser.newContext({ reducedMotion: "reduce", acceptDownloads: true, ...(t.opts.phone ? PHONE : { viewport: { width: 1360, height: 850 } }) });
+      const page = await ctx.newPage(), errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.setDefaultTimeout(15000);
+      if (!t.opts.fresh) await page.addInitScript(() => localStorage.setItem("bug-detective-office-tour-v1", "1"));
+      try {
+        await page.goto(base);
+        await page.waitForFunction(() => state.programs.length);
+        await t.fn(page, ctx);
+        assert.deepEqual(errors, []);
+        console.log("통과  " + t.name);
+      } catch (e) { failed++; console.log("실패  " + t.name + "\n      " + String(e.message).split("\n").slice(0, 6).join("\n      ") + (errors.length ? "\n      화면 오류: " + errors.join(" | ") : "")); }
+      await ctx.close();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  await browser.close(); server.close();
+  console.log(failed ? `${failed}개 실패` : "모두 통과");
+  process.exit(failed ? 1 : 0);
+})();

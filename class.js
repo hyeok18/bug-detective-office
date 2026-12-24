@@ -239,7 +239,8 @@ function renderWeek(w) {
       <div class="snip-tabs">${w.snippets.map((s, i) => `<button class="btn small" data-action="class-load" data-i="${i}">${esc(s.title)}${s.where ? ` (${esc(s.where)})` : ""}${w.ran.includes(i) ? " ✓" : ""}</button>`).join("")}</div>` : '<p class="muted">이 자료에는 실행할 코드가 없어요. 위 개념의 예시를 실행해 보세요.</p>'}
       <div class="editor"><pre class="gutter" id="class-gutter"></pre><textarea id="class-code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="실행할 코드"></textarea></div>
       <div id="class-in-wrap"><label class="label" for="class-in">입력할 값 (input()이 물어볼 때마다 위에서부터 하나씩)</label><textarea id="class-in" class="small-area" spellcheck="false"></textarea></div>
-      <div class="editor-actions"><button class="btn primary" data-action="class-run">▶ 실행해 보기</button></div>
+      <div class="editor-actions"><button class="btn primary" data-action="class-run">▶ 실행해 보기</button>
+        <button class="btn" data-action="class-cctv">CCTV로 한 줄씩 보기</button></div>
       <div id="class-out" aria-live="polite"></div>
     </section>
     <section class="wk">${head("이번 주 사건 풀기", w.solved.length >= GOAL_CASES)}
@@ -258,9 +259,7 @@ function renderWeek(w) {
 function loadRunner(s, i = null) {
   klass.run = i;
   const ta = $("#class-code");
-  ta.value = s.code.trimEnd();
-  ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 8 + "px";
-  syncGutter(ta, $("#class-gutter"));
+  setEditor(ta, s.code.trimEnd());
   $("#class-in").value = (s.inputs || []).join("\n");
   $("#class-in-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(s.code));
   $("#class-out").innerHTML = "";
@@ -287,7 +286,7 @@ async function weekCase(w) {
     const r = await buildFor(p).catch(() => null);
     for (const k of new Set((r?.cases || []).map((c) => c.kind))) if (!w.solved.includes(p.title + ":" + k)) left.push([p, k, r.cases.find((c) => c.kind === k).level]);
   }
-  const from = { week: w.week, back: "class/" + w.week, next: () => weekCase(w) };
+  const from = { week: w.week, back: "class/" + w.week };
   if (!left.length) { startCase(pick(weekPrograms(w)), from); return; }
   // 처음에는 에러가 나는 쉬운 문제부터, 덜 나온 코드부터
   const easy = left.filter((x) => x[2] === 1), pool = w.solved.length < 2 && easy.length ? easy : left;
@@ -298,7 +297,7 @@ async function weekCase(w) {
 }
 function reviewCase(w) {
   const all = weeks().filter((x) => x.week < w.week).flatMap(weekPrograms);
-  startCase(pick(all), { weak: true, review: w.week, back: "class/" + w.week, next: () => reviewCase(w) });
+  startCase(pick(all), { weak: true, review: w.week, back: "class/" + w.week });
 }
 document.addEventListener("bdo:case-solved", (e) => {
   const { opts, prog, kind } = e.detail;
@@ -324,6 +323,7 @@ document.addEventListener("click", (e) => {
   else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: "smooth" }); runRunner(); }
   else if (a === "class-load") loadRunner(w.snippets[Number(t.dataset.i)], Number(t.dataset.i));
   else if (a === "class-run") runRunner();
+  else if (a === "class-cctv") openCctv({ code: $("#class-code").value, inputs: $("#class-in").value.split("\n"), title: `${w.week}주차 코드` });
   else if (a === "class-read") { w.read = true; store.save(); renderWeek(w); $("#wk-run").scrollIntoView({ behavior: "smooth" }); }
   else if (a === "class-case") weekCase(w);
   else if (a === "class-review-case") reviewCase(w);

@@ -15,7 +15,29 @@
 4. **동기**: 왜 그 줄이 범인인지 보기 3개 중에서 고릅니다.
 5. **체포**: 편집기에서 직접 고쳐 실행합니다. 원한 결과와 같으면 해결입니다.
 
-막히면 단서 1 → 단서 2 → 정답 순서로 브라운이 도와줍니다. 정답을 봐도 벌점은 없고, 같은 종류의 사건이 나중에 다시 나옵니다.
+사건 이름은 답을 알려 주므로 해결한 뒤에 밝혀집니다. 막히면 단서 1 → 단서 2 → 정답 순서로 브라운이 도와줍니다. 정답을 봐도 벌점은 없고, 같은 종류의 사건이 나중에 다시 나옵니다.
+
+## CCTV: 한 줄씩 돌려 보기
+
+코드를 실제로 실행하면서 줄마다 변수의 값, 화면 출력, 그 줄이 하는 일(`70 > 0` 참이라서 안쪽 줄을 실행해요)을 기록해 두고 앞뒤로 넘겨 봅니다.
+에러 없이 결과만 틀린 사건, 결과 맞히기, 수업 코드, 내 코드에서 쓸 수 있습니다.
+
+## 결과 맞히기 (시험 대비)
+
+짧은 코드를 눈으로만 읽고 화면에 나올 결과를 한 글자까지 똑같이 써 봅니다. 106문제이고, 에러가 나는 코드도 섞여 있습니다.
+틀리면 "따옴표만 달라요", "소수점 모양이 달라요"처럼 어디가 다른지 한 가지만 짚어 줍니다. 정답은 사람이 적지 않고 실제로 실행해서 만듭니다.
+
+**모의시험**은 배운 데까지 범위를 정해 10문제를 힌트 없이 풀고, 끝난 뒤 점수와 틀린 문제를 모아 봅니다.
+
+## 브라운의 질문: 이 줄이 없으면?
+
+사건을 해결한 뒤, 고친 코드에서 한 줄을 빼면 어떻게 될지 묻습니다. 보기와 정답은 모두 그 자리에서 실행해 만듭니다.
+"이 줄이 왜 필요한지"를 설명하는 연습입니다.
+
+## 합동 수사 (여럿이 같이)
+
+같은 링크를 연 사람은 모두 똑같은 사건 5건을 같은 순서로 받습니다. 시간, 헛다리, 단서를 합친 기록을 복사해 단체방에서 비교합니다.
+서버가 없고, 링크 속 번호(예: `K7QF06`)로 사건을 정합니다. 사건 자료를 바꾸면 같은 번호라도 사건이 달라집니다.
 
 ## 수업 자료로 공부 (튜터 없이 혼자 공부할 때)
 
@@ -48,46 +70,59 @@
 PPT에서 복사할 때 생기는 둥근 따옴표, 특수 공백, 한글 자판 기호는 붙여 넣는 순간 알려 주고 자동으로 고칠 수 있습니다.
 만든 사건 파일은 링크 하나로 친구에게 보낼 수 있습니다(코드가 링크 안에 담겨 있어 서버가 필요 없습니다).
 
-## 심는 실수 12종
+## 심는 실수 35종
 
-| 사건 | 예 | 나오는 에러 |
-| --- | --- | --- |
-| 콜론 실종 | `if x > 0` | SyntaxError |
-| 가짜 따옴표 / 짝 잃은 따옴표 | `print(‘hi’)` | SyntaxError |
-| 들여쓰기 탈출 / 반복 밖으로 나간 줄 | 블록 줄을 바깥으로 | IndentationError / 결과만 틀림 |
-| 괄호 바꿔치기 | 리스트를 튜플로 | TypeError |
-| 등호 한 개 | `if a = 3:` | SyntaxError |
-| 형 변환 누락 | `"합계: " + total` | TypeError |
-| 이름 오타 | `totl` | NameError |
-| 경계선 | `>=` 를 `>` 로 | 결과만 틀림 |
-| range 끝값 | `range(1, 9)` | 결과만 틀림 |
-| readline 혼동 | `readline` ↔ `readlines` | 에러 또는 결과 틀림 |
-| global 실종 | `global count` 삭제 | UnboundLocalError |
-| self 실종 | `self.name = name` → `name = name` | AttributeError |
+| 개념 | 실수 |
+| --- | --- |
+| 기호 | 콜론 빠짐, 둥근 따옴표, 짝이 다른 따옴표, 안 닫은 괄호, 빠진 쉼표, 대소문자, 등호 한 개 |
+| 들여쓰기 | 안 들여씀, 괜히 들여씀, 반복 밖으로 나간 줄 |
+| 변수·자료형 | 이름 오타, 변수를 따옴표로 감쌈, 형 변환 빠짐, `/` `//` `%` 혼동 |
+| 조건문 | `>=` 와 `>`, `and` 와 `or`, `elif` 와 `if` |
+| 반복문 | range 끝값, 거꾸로 세는 range의 부호, 쌓이지 않는 합계, 반복 안에서 초기화, 끝나지 않는 while |
+| 자료 구조 | 리스트를 튜플로, 없는 번호, 없는 키 |
+| 함수 | 괄호 없이 부름, 값 하나 빠짐, return 대신 print, global 빠짐 |
+| 파일·예외 | readline과 readlines, "r"과 "w", 엉뚱한 except |
+| 클래스 | `self.` 빠짐, 메서드의 self 자리 빠짐, `_init_` |
 
 ## 파일 구조
 
 ```
 index.html, style.css, app.js   화면
+cctv.js                         CCTV (한 줄씩 돌려 보기)
+predict.js                      결과 맞히기
+exam.js                         모의시험, 수사 일지 그림
+team.js                         합동 수사
+highlight.js                    코드 색 구분
 extras.js                       연습 사건(튜토리얼), 해커 놀이터, 백업
 glossary.js, concepts.js        낱말 풀이, 개념 쪽지
 class-extract.js, class.js      수업 자료 읽기, 주차별 공부 화면
+sw.js, manifest.webmanifest     한 번 연 뒤에는 인터넷 없이도 쓰기, 홈 화면에 추가
 worker.js                       파이썬 엔진을 돌리는 Web Worker (무한 반복이 화면을 멈추지 않게)
-engine/detective.py             사건 엔진: 실행, 실수 심기, 채점, 에러 한국어 풀이
-data/programs.py                기본 사건집의 정상 코드 (개념별 14개)
-data/programs.json              위 파일에서 만든 JSON (사이트가 읽는 파일)
+engine/detective.py             사건 엔진: 실행, 실수 심기, 채점, CCTV 기록, 에러 한국어 풀이
+data/programs.py                기본 사건집의 정상 코드 (개념 14개, 코드 51개)
+data/quizzes.py                 결과 맞히기 문제
+data/error_examples.py          에러 사전의 예시 코드
+data/*.json, data/cases/        위 파일들로 미리 만든 사건 (사이트가 읽는 파일)
+tests/                          엔진 시험(Python)과 브라우저 시험(Playwright)
 assets/brown.png, brown-small.png  브라운 3D 그림 (tools/brown-render.html 로 다시 렌더링)
 vendor/pyodide/                 Pyodide 314.0.8 (MPL-2.0)
+vendor/fonts/                   Pretendard, 나눔고딕코딩, JetBrains Mono (SIL OFL 1.1)
 vendor/pdfjs/                   pdf.js 6.5.438 (Apache-2.0)
 vendor/jszip/                   JSZip 3.10.2 (MIT)
 vendor/tesseract/               Tesseract.js 7.0.0과 영어·한국어 모델 (Apache-2.0)
 ```
 
-기본 사건집을 바꾸려면 `data/programs.py`를 고친 뒤 아래 명령으로 JSON을 다시 만듭니다.
+## 고친 뒤에 할 일
+
+`engine/detective.py`, `data/programs.py`, `data/quizzes.py`를 고쳤으면 JSON을 다시 만들고 시험을 돌립니다.
 
 ```
-python3 -c "import sys,json;sys.path.insert(0,'data');from programs import PROGRAMS;json.dump(PROGRAMS,open('data/programs.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)"
+node tools/build_data.mjs                  # 사이트와 같은 Pyodide로 사건을 만든다
+python3 -m unittest discover tests         # 모든 사건이 정말 풀리는지
+node tests/e2e.cjs                         # 브라우저로 눌러 보기 (Playwright 필요)
 ```
+
+`vendor/` 안의 파일을 바꿨으면 `sw.js`의 `VENDOR` 이름을 올려야 이미 다녀간 사람에게도 새 파일이 전달됩니다.
 
 ## 내 컴퓨터에서 실행
 

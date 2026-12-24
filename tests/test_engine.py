@@ -1,0 +1,178 @@
+"""사건 엔진과 자료 점검.   python3 -m unittest discover tests
+
+사이트가 내는 모든 사건에 대해, 범인 줄을 원래 줄로 되돌리면 정말 해결되는지까지 확인한다.
+"""
+import json
+import pathlib
+import random
+import sys
+import unittest
+import warnings
+
+warnings.simplefilter("ignore", ResourceWarning)      # 사건 코드가 일부러 파일을 안 닫을 때가 있다
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "engine"), str(ROOT / "data"), str(ROOT / "tests")]
+import detective as d  # noqa: E402
+from programs import COURSE, PROGRAMS  # noqa: E402
+from quizzes import QUIZZES  # noqa: E402
+from samples import SAMPLES  # noqa: E402
+
+
+def load(path):
+    return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+
+class Cases(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {p["id"]: d.build_cases(p["code"], p["inputs"]) for p in PROGRAMS}
+
+    def test_every_program_makes_cases(self):
+        self.assertEqual(len({p["id"] for p in PROGRAMS}), len(PROGRAMS))
+        for p in PROGRAMS:
+            self.assertIn(p["concept"], COURSE)
+            self.assertTrue(self.built[p["id"]]["ok"], p["id"])
+            self.assertGreaterEqual(len(self.built[p["id"]]["cases"]), 10, p["id"])
+
+    def test_every_kind_appears(self):
+        seen = {c["kind"] for r in self.built.values() for c in r["cases"]}
+        self.assertEqual(set(d.KINDS) - seen, set())
+
+    def test_culprit_is_the_line_to_fix(self):
+        """범인 줄 하나만 원래대로 돌리면 해결되고, 고치기 전에는 해결되지 않는다."""
+        for p in PROGRAMS:
+            for c in self.built[p["id"]]["cases"]:
+                with self.subTest(p["id"], kind=c["kind"], line=c["culprits"]):
+                    lines = c["code"].rstrip("\n").split("\n")
+                    self.assertTrue(all(1 <= n <= len(lines) for n in c["culprits"]))
+                    self.assertFalse(d.check_fix(c["code"], c["expected"], p["inputs"])["solved"])
+                    if c["kind"] in ("global", "reset"):
+                        continue      # 줄을 옮기거나 새로 넣어야 하는 사건
+                    lines[c["culprits"][0] - 1] = c["original"]
+                    self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], p["inputs"])["solved"])
+
+    def test_student_code(self):
+        """학생이 넣을 법한 지저분한 코드로도 풀 수 있는 사건이 나온다."""
+        for name, (code, inputs) in SAMPLES.items():
+            built = d.build_cases(code, inputs)
+            self.assertTrue(built["ok"], name)
+            for c in built["cases"]:
+                with self.subTest(name, kind=c["kind"], line=c["culprits"]):
+                    self.assertFalse(d.check_fix(c["code"], c["expected"], inputs)["solved"])
+                    if c["kind"] in ("global", "reset"):
+                        continue
+                    lines = c["code"].rstrip("\n").split("\n")
+                    lines[c["culprits"][0] - 1] = c["original"]
+                    self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], inputs)["solved"])
+
+    def test_first_clue_matches_what_the_student_sees(self):
+        """단서 1이 말하는 에러 문구가 실제 에러에 들어 있어야 한다."""
+        import re
+        for r in self.built.values():
+            for c in r["cases"]:
+                info = d.KINDS[c["kind"]]
+                clue = info.get("clue1_logic" if c["level"] == 2 else "clue1_error") or info["clue1"]
+                if c["level"] == 2:
+                    self.assertNotIn("에러 메시지", clue, c["kind"])
+                elif "에러는 없는데" in clue:
+                    self.fail(c["kind"] + ": 에러가 났는데 없다고 말함")
+                elif c["error"]["type"] != "TooLong":
+                    for quoted in re.findall(r"'([a-zA-Z_ ]{6,})'", clue):
+                        where = c["error"]["type"] + ": " + c["error"]["message"]
+                        self.assertIn(quoted, where, c["kind"] + " / " + clue)
+
+
+class Explain(unittest.TestCase):
+    def check(self, code, title_part):
+        self.assertIn(title_part, d.explain_error(d.run_code(code)["error"])["title"])
+
+    def test_common_errors(self):
+        self.check('print("a" 1)', "쉼표")
+        self.check("if 1\n  pass", "콜론")
+        self.check('print("a" + 1)', "문자열과 숫자")
+        self.check('print(1 < "2")', "크기를 비교")
+        self.check("for i in 5:\n    pass", "하나씩 꺼낼 수 없는")
+        self.check('range("3")', "정수가 필요한")
+        self.check("[1][5]", "없는 번호")
+        self.check("[].pop()", "빈 리스트")
+        self.check('float("3cm")', "소수로")
+        self.check("a, b = 1, 2, 3", "나눠 담을")
+        self.check("x = None\nx.append(1)", "None")
+        self.check("while True:\n    pass", "끝나지 않아요")
+        self.check("return 1", "return이 함수 밖")
+        self.check('n = 007', "0으로 시작")
+
+
+class Trace(unittest.TestCase):
+    def test_values_follow_the_run(self):
+        r = d.trace_code("total = 0\nfor n in [1, 2]:\n    total = total + n\nprint(total)\n")
+        self.assertEqual([s["line"] for s in r["steps"]], [1, 2, 3, 2, 3, 2, 4, None])
+        self.assertEqual(r["steps"][4]["vars"], {"total": "1", "n": "2"})
+        self.assertIn("total + n → 1 + 2 → 3", r["steps"][4]["say"])
+        self.assertEqual(r["output"], "3\n")
+
+    def test_peeking_never_changes_the_program(self):
+        """CCTV로 봐도 실행 결과는 그대로여야 한다 (모든 기본 코드와 문제)."""
+        samples = [{"code": code, "inputs": inputs} for code, inputs in SAMPLES.values()]
+        for item in PROGRAMS + QUIZZES + samples:
+            plain = d.run_code(item["code"], item.get("inputs"))
+            seen = d.trace_code(item["code"], item.get("inputs"))
+            self.assertEqual(plain["output"], seen["output"], item["code"])
+            self.assertEqual(plain["error"], seen["error"], item["code"])
+
+    def test_says_what_happens(self):
+        says = lambda code: [s["say"] for s in d.trace_code(code)["steps"]]
+        r = says("t = 0\nfor n in [5]:\n    t += n\nprint(t)\n")
+        self.assertIn("`5` 값을 꺼내", r[1])
+        self.assertIn("t + n → 0 + 5 → 5", r[2])
+        self.assertIn("더 꺼낼 값이 없어서", r[3])
+        self.assertIn("이렇게 나와요: `5`", r[4])
+        self.assertIn("`f()` 함수 안으로", says("def f():\n    return 1\nx = f()\n")[1])
+        self.assertIn("[1, 2]", says("a = [1]\na.append(2)\n")[1])
+        self.assertEqual(len(says("a = [n for n in range(9)]\n")), 2)      # 리스트 안 반복은 한 장면
+
+    def test_long_run_is_cut(self):
+        r = d.trace_code("n = 0\nwhile n < 5000:\n    n += 1\n")
+        self.assertEqual(len(r["steps"]), d.TRACE_LIMIT + 1)      # 마지막 장면은 끝난 뒤의 모습
+        self.assertEqual(r["steps"][-1]["vars"], {"n": "5000"})
+        self.assertTrue(d.trace_code("while True:\n    pass\n")["cut"])
+
+
+class LineQuestion(unittest.TestCase):
+    def test_answers_are_real(self):
+        for p in PROGRAMS:
+            for seed in range(4):
+                q = d.line_question(p["code"], p["inputs"], rng=random.Random(seed))
+                self.assertTrue(q["ok"], p["id"])
+                self.assertEqual([o["correct"] for o in q["options"]].count(True), 1)
+                self.assertEqual(len({o["text"] for o in q["options"]}), 3)
+                lines = p["code"].splitlines(keepends=True)
+                del lines[q["line"] - 1]
+                r = d.run_code("".join(lines), p["inputs"])
+                right = next(o for o in q["options"] if o["correct"])
+                if right["kind"] == "err":
+                    self.assertIn(r["error"]["type"], right["text"])
+                elif right["kind"] == "out":
+                    self.assertEqual(right["text"], r["output"] or "(아무것도 안 나와요)")
+
+
+class Files(unittest.TestCase):
+    """data/*.json이 최신인지. 실패하면 node tools/build_data.mjs 를 다시 돌린다."""
+
+    def test_json_matches_source(self):
+        site = load("data/programs.json")
+        self.assertEqual([(p["id"], p["code"]) for p in site], [(p["id"], p["code"]) for p in PROGRAMS])
+        self.assertEqual(load("data/engine.json")["kinds"], d.KINDS)
+        self.assertEqual([q["code"] for q in load("data/quizzes.json")], [q["code"] for q in QUIZZES])
+        for p in site:
+            cases = load("data/cases/%s.json" % p["id"])["cases"]
+            self.assertEqual({c["kind"] for c in cases}, set(p["kinds"]))
+
+    def test_quiz_errors_are_explained(self):
+        for q in load("data/quizzes.json"):
+            if q["error"]:
+                self.assertIn(q["error"]["type"], q["why"], q["code"])
+
+
+if __name__ == "__main__":
+    unittest.main()
