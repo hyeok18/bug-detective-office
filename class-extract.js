@@ -356,6 +356,11 @@ async function readPptx(file, onStep) {
 // ------------------------------------------------------------------
 // 5. 실습 파일 (.ipynb, .py)
 // ------------------------------------------------------------------
+// 코랩에서만 되는 줄(설치, 드라이브 연결)은 빼고, 코랩 폴더 경로는 파일 이름만 남긴다.
+const COLAB_LINE = /^\s*(?:!|%{1,2}[a-z]|get_ipython\(|from google\.colab\b|import google\.colab\b|drive\.(?:mount|flush_and_unmount)\(|(?:\w+\s*=\s*)?files\.(?:upload|download)\()/;
+const colabCode = (src) => src.replace(/\r\n?/g, "\n").split("\n").filter((l) => !COLAB_LINE.test(l)).join("\n")
+  .replace(/(["'])\/content\/(?:[^"'\n/]*\/)*/g, "$1").trimEnd();
+
 async function readNotebook(file) {
   const nb = JSON.parse(await file.text());
   const pages = [], snippets = [];
@@ -363,8 +368,8 @@ async function readNotebook(file) {
   (nb.cells || []).forEach((c, i) => {
     const src = Array.isArray(c.source) ? c.source.join("") : String(c.source || "");
     if (c.cell_type === "code") {
-      const code = src.split("\n").filter((l) => !/^\s*[!%]/.test(l)).join("\n").trimEnd();
-      if (code.trim()) snippets.push({ page: i + 1, code: code + "\n", topic });
+      const code = colabCode(src);
+      if (code.trim() && !/^\s*%%(?!time)/.test(src)) snippets.push({ page: i + 1, code: code + "\n", topic });
     } else {
       const heads = src.match(/^#+\s*.+$/gm);
       if (heads) topic = heads[heads.length - 1].replace(/<[^>]+>|[#*`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
@@ -447,7 +452,7 @@ async function readMaterial(file, onStep) {
       return { ...base, kind: "photo", pages: [page], ...r };
     }
     if (ext === "ipynb") return { ...base, ...(await readNotebook(file)) };
-    if (ext === "py") return { ...base, pages: [], snippets: [{ page: 1, code: (await file.text()).replace(/\r\n?/g, "\n").trimEnd() + "\n" }] };
+    if (ext === "py") return { ...base, pages: [], snippets: [{ page: 1, code: colabCode(await file.text()) + "\n" }] };
   } catch (e) {
     if (e instanceof ReadError) throw e;
     if (toolMissing(e)) { pdfjsReady = null; pdfjsAgain = "?again=" + Date.now(); throw new ReadError(TOOL_MISSING); }

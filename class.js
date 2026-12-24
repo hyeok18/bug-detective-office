@@ -45,11 +45,11 @@ async function addMaterials(fileList) {
   if (klass.files.length) $("#class-review").scrollIntoView({ behavior: SMOOTH, block: "start" });
 }
 
-async function trySnippet(s, earlier) {
+async function trySnippet(s, earlier, echo = false) {
   let r;
-  try { r = await engine.call({ action: "try", code: s.raw, earlier }, 30000); }
+  try { r = await engine.call({ action: "try", code: s.raw, earlier, echo }, 30000); }
   catch (e) { r = { ok: false, code: s.raw, inputs: [], explain: { title: "실행해 보지 못했어요", body: whyStopped(e, "끝나지 않는 반복이 있을 수 있어요.") } }; }
-  s.ok = r.ok; s.code = r.code; s.inputs = r.inputs; s.output = r.output || ""; s.cases = r.cases || 0; s.merged = !!r.merged;
+  s.ok = r.ok; s.code = r.code; s.inputs = r.inputs; s.output = r.output || ""; s.cases = r.cases || 0; s.merged = !!r.merged; s.echo = !!r.echo;
   s.error = r.error; s.explain = r.explain;
   if (r.error && r.error.type === "ModuleNotFoundError") s.explain = { title: "이 사이트에서는 못 돌리는 코드예요", body: "창을 띄우거나 따로 설치해야 하는 기능(모듈)을 써요. 이 코드는 코랩에서 실행해 보세요." };
   if (!r.ok && /_{3,}|=\s*$|[<>=]\s*:\s*$/m.test(s.raw)) s.explain = { title: "빈칸이 있는 코드예요", body: "밑줄 자리에 알맞은 코드를 채우면 쓸 수 있어요." };
@@ -61,7 +61,7 @@ async function checkSnippets(m) {
   m.snippets = m.snippets.map((s) => ({ ...s, raw: s.code }));
   const earlier = [];
   for (const s of m.snippets) {
-    await trySnippet(s, earlier.slice(0, 4));
+    await trySnippet(s, earlier.slice(0, 4), m.kind === "ipynb");
     if (s.ok) earlier.unshift(s.code);
   }
   // 함수만 있는 조각은, 그 함수를 불러 쓰는 다음 조각에 통째로 들어갔으면 뺀다
@@ -118,6 +118,7 @@ function reviewSnippet(m, s, fi, si) {
       <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
     ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진"><p class="note">사진에서 읽은 코드예요. <b>i와 1, s와 5, O와 0</b>은 헷갈려 읽을 때가 있으니 사진과 한 번 비교해 주세요.</p>` : ""}
     ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
+    ${s.echo ? '<p class="note">코랩은 마지막 줄의 값을 저절로 보여 주지만 파이썬은 원래 안 보여 줘요. 그래서 마지막 줄에 <b>print()</b>를 붙였어요.</p>' : ""}
     <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="찾은 코드">${esc(s.draft?.code ?? (s.ok ? s.code : s.raw))}</textarea>
     ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc(s.draft?.inputs ?? (s.inputs || []).join("\n"))}</textarea>` : ""}
     <button class="btn small" data-action="class-recheck" data-id="${id}">다시 확인</button>

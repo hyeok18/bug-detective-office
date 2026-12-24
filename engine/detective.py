@@ -1785,7 +1785,26 @@ def _input_guesses(src):
     return guesses
 
 
-def try_snippet(src, earlier=None):
+def _echo_last(code, inputs, output):
+    """코랩은 칸의 마지막 줄 값을 저절로 보여 준다. 그 줄을 print(...)로 바꾼 코드와 결과를 돌려준다."""
+    try:
+        last = ast.parse(code).body[-1]
+    except (SyntaxError, IndexError):
+        return None
+    lines = code.split("\n")
+    if not isinstance(last, ast.Expr) or last.lineno != last.end_lineno or last.col_offset:
+        return None
+    text = lines[last.lineno - 1].encode()
+    if text[last.end_col_offset:].lstrip().startswith(b";"):
+        return None
+    lines[last.lineno - 1] = (b"print(" + text[:last.end_col_offset] + b")" + text[last.end_col_offset:]).decode()
+    r = run_code("\n".join(lines), inputs)
+    if not r["ok"] or not r["output"].startswith(output) or r["output"][len(output):].strip() == "None":
+        return None
+    return "\n".join(lines), r["output"]
+
+
+def try_snippet(src, earlier=None, echo=False):
     """코드 조각이 혼자 돌아가는지 보고, 안 되면 앞 조각을 붙이거나 예시 입력을 넣어 본다."""
     first_error = None
     versions = [src] + [e.rstrip("\n") + "\n\n" + src for e in (earlier or [])]
@@ -1802,7 +1821,10 @@ def try_snippet(src, earlier=None):
             if not _same_output(run_code(code, inputs)["output"], r["output"]):
                 return {"ok": False, "reason": "unstable", "code": src, "inputs": [], "error": None,
                         "explain": UNSTABLE}
-            return {"ok": True, "code": code, "inputs": inputs, "output": r["output"],
+            shown = echo and _echo_last(code, inputs, r["output"])
+            if shown:
+                code, r["output"] = shown
+            return {"ok": True, "code": code, "inputs": inputs, "output": r["output"], "echo": bool(shown),
                     "merged": i > 0, "cases": len(build_cases(code, inputs)["cases"])}
         if first_error is None:
             first_error = r["error"]
@@ -2273,7 +2295,7 @@ def api(request_json):
     elif action == "check":
         res = check_fix(req["code"], req["expected"], req.get("inputs"), req.get("files"))
     elif action == "try":
-        res = try_snippet(req["code"], req.get("earlier"))
+        res = try_snippet(req["code"], req.get("earlier"), bool(req.get("echo")))
     elif action == "motives":
         res = motives_for(req["kind"], req.get("present"))
     elif action == "trace":

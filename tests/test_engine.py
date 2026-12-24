@@ -260,6 +260,16 @@ class Files(unittest.TestCase):
         self.assertIn("부른 곳에 있는 except", got[3])
         self.assertIn("쓰기용으로 연 파일", says("f = open('b.txt', 'w')\nf.read()\n")[1])
 
+    def test_notebook_last_value(self):
+        def code(src):
+            r = d.try_snippet(src, [], echo=True)
+            return r["code"], r["output"], r["echo"]
+        self.assertEqual(code("x = [1, 2]\nx\n"), ("x = [1, 2]\nprint(x)\n", "[1, 2]\n", True))
+        self.assertEqual(code("def f(a):\n    return a + 1\nf(2)  # 부르기\n")[0], "def f(a):\n    return a + 1\nprint(f(2))  # 부르기\n")
+        for same in ("x = [1]\nx.append(2)\n", "print(3)\n", "x = 1\nx;\n", "for i in range(2):\n    i\n"):
+            self.assertEqual(code(same)[0::2], (same, False))
+        self.assertEqual(d.try_snippet("x = 1\nx\n")["code"], "x = 1\nx\n")
+
 
 if __name__ == "__main__":
     unittest.main()

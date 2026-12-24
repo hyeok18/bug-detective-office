@@ -232,6 +232,20 @@ test("수업 자료: 예시 자료로 해 보고, 진짜 자료를 넣으면 예
   await page.waitForSelector("#wk-run");
   assert.deepEqual(await page.evaluate(() => store.data.weeks.map((w) => [w.week, w.files, w.snippets.length])), [[1, ["1주차_출력.py"], 1]]);
 });
+test("수업 자료: 코랩 파일에서 코랩에서만 되는 줄은 빼고 읽는다", async (page) => {
+  await page.click('.menu [data-nav="class"]');
+  const code = (source) => ({ cell_type: "code", source });
+  const cells = [code('from google.colab import drive\ndrive.mount("/content/drive")\n%cd /content\nfor i in range(3):\n    print(i)'),
+    code("nums = [1, 2, 3]\nnums"), code("%%writefile a.txt\nhello\nworld"),
+    code('with open("/content/drive/MyDrive/수업/a.txt", "w") as f:\n    f.write("hi")\nprint(open("/content/drive/MyDrive/수업/a.txt").read())'),
+    code('print("%d점"\n      % 90)')];
+  await page.setInputFiles("#class-file", { name: "2주차.ipynb", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ cells })) });
+  await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
+  assert.deepEqual(await page.evaluate(() => klass.files[0].snippets.map((s) => [s.ok, s.code])), [
+    [true, "for i in range(3):\n    print(i)\n"], [true, "nums = [1, 2, 3]\nprint(nums)\n"],
+    [true, 'with open("a.txt", "w") as f:\n    f.write("hi")\nprint(open("a.txt").read())\n'], [true, 'print("%d점"\n      % 90)\n']]);
+  assert.match(await page.textContent("#class-review-list"), /마지막 줄에 print\(\)를 붙였어요/);
+});
 test("수업 자료: 고치던 코드는 다른 자료를 더 넣어도 남고, 저장할 때 확인한다", async (page) => {
   await page.click('.menu [data-nav="class"]');
   const add = (name, code) => page.setInputFiles("#class-file", { name, mimeType: "text/x-python", buffer: Buffer.from(code) });
