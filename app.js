@@ -335,6 +335,26 @@ function say(html) {
 // 다른 파일(길잡이, 수업 자료)이 사건 진행을 알 수 있게 알린다.
 const emit = (type, detail = {}) => document.dispatchEvent(new CustomEvent("bdo:" + type, { detail }));
 
+// 키보드로 풀 때, 누른 단추가 사라지면 초점이 화면 맨 위로 튄다. 다음에 할 일로 옮겨 준다.
+let byKeyboard = false, focusTimer = 0;
+document.addEventListener("keydown", () => { byKeyboard = true; }, true);
+document.addEventListener("pointerdown", () => { byKeyboard = false; }, true);
+function focusNext(selector, always = false) {
+  clearTimeout(focusTimer);
+  if (!byKeyboard) return;
+  focusTimer = setTimeout(() => {
+    const el = $(selector), now = document.activeElement;
+    if (!el || (!always && now && now !== document.body && now.offsetParent && !now.disabled)) return;
+    if (el.tabIndex < 0) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  }, 60);
+}
+document.addEventListener("bdo:view", () => focusNext(".view.active :is(h1, h2)"));
+document.addEventListener("bdo:ran", () => focusNext('#code-view .code-line[role="button"]'));
+document.addEventListener("bdo:picked", () => focusNext("#motive-options .option"));
+document.addEventListener("bdo:solved", () => focusNext("#solved-panel h3", true));
+document.addEventListener("bdo:case-solved", () => focusNext("#solved-panel h3", true));
+
 function setStep(n) {
   state.cur.step = n;
   $("#view-case").dataset.step = n;
@@ -861,7 +881,7 @@ function giveClue() {
       renderCode(cur.c.code, currentMarks());
       const first = $(`#code-view [data-line="${from}"]`);
       if (first && first.getBoundingClientRect().top < 150) first.scrollIntoView({ behavior: SMOOTH, block: "center" });
-      say(`두 번째 단서예요. 파란 선으로 표시한 ${["", "한", "두", "세"][cur.hintLines.length]} 줄 중에 범인이 있어요.`);
+      say(`두 번째 단서예요. 파랗게 칠한 ${["", "한", "두", "세"][cur.hintLines.length]} 줄 중에 범인이 있어요.`);
     }
   } else if (cur.clue === 3) {
     cur.helped = true;
@@ -1306,6 +1326,7 @@ document.addEventListener("keydown", (e) => {
 // ------------------------------------------------------------------
 // 13. 시작
 // ------------------------------------------------------------------
+const allLoaded = new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true })); // defer로 부른 파일이 모두 실행된 뒤
 (async function init() {
   $("#fonts").media = "all"; // 첫 화면을 막지 않으려고 여기서 켠다
   store.load();
@@ -1337,7 +1358,7 @@ document.addEventListener("keydown", (e) => {
   // 파이썬(약 13MB)은 맨 나중에 받아야 느린 인터넷에서도 첫 사건이 빨리 열린다.
   firstCase.then(() => { if (!engine.ready) engine.start(); });
   // 느린 인터넷에서는 사건 파일이 뒤쪽 스크립트(class.js, team.js)보다 먼저 온다. 다 읽힌 다음에 화면을 연다.
-  if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
+  await allLoaded;
   $$("[data-gloss]").forEach((el) => (el.innerHTML = glossHTML(el.innerHTML)));
   if (location.hash === "#case" && resumeCase()) return;
   route();

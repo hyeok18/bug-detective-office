@@ -217,6 +217,29 @@ test("풀다가 다른 화면에 갔다 와도 그 사건을 계속한다", asyn
   await page.waitForFunction(() => state.cur?.prog.id === "battery" && state.cur.step === 3);
 });
 
+test("키보드만으로 첫 화면에서 해결까지 간다", async (page) => {
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.textContent);
+  await page.focus('[data-front="2"]');
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.dataset.action === "first-case");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "case-title");
+  await page.focus("#btn-run");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.matches("#code-view .code-line"));
+  for (let i = 1, n = await page.evaluate(() => state.cur.c.culprits[0]); i < n; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.dataset.motive === "0");
+  for (let i = 0, n = await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct)); i < n; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "editor");
+  await page.evaluate(() => { document.querySelector("#editor").value = state.cur.prog.code; });
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  await page.waitForFunction(() => document.activeElement.matches("#solved-panel h3"));
+  assert.match(await focused(), /사건 해결/);
+});
+
 test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
   await start(page, "average", "boundary");
   await page.click("#btn-run");

@@ -51,6 +51,7 @@ function pickFront(n) {
   boot.className = "boot good";
   typeInto(boot, esc(FRONT.output), 60);
   typeInto(says, "맞아요, 닫는 따옴표가 없었어요! 첫 버그를 잡았네요. 이제 진짜 사건을 맡아 볼까요?", 90);
+  focusNext('#home-new [data-action="first-case"]');
 }
 $("#crash").addEventListener("click", (e) => { const b = e.target.closest("[data-front]"); if (b) pickFront(Number(b.dataset.front)); });
 
