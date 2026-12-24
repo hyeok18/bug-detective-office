@@ -151,6 +151,40 @@ class Trace(unittest.TestCase):
         self.assertTrue(d.trace_code("while True:\n    pass\n")["cut"])
 
 
+class ClassCode(unittest.TestCase):
+    """수업에서 붙여 넣을 법한 코드: 실행할 때마다 달라지는 값이 있어도 풀 수 있어야 한다."""
+
+    SAMPLES = [
+        "import random\nn = random.randint(1, 100)\nprint('숫자:', n)\nif n > 50:\n    print('크다')\nelse:\n    print('작다')\n",
+        "import time\nstart = time.time()\nfor i in range(3):\n    print(i)\n    time.sleep(1)\nprint('걸린 시간:', time.time() - start)\n",
+        "from datetime import datetime, date\nnow = datetime.now()\nprint(now, now.year, date.today())\n",
+        "import time\nprint(time.ctime(), time.strftime('%H:%M'), time.localtime().tm_year)\n",
+        "a = [1, 2]\nb = a\nprint(id(a), id(b), id(a) == id(b))\n",
+        "class Dog:\n    pass\nd = Dog()\nprint(d)\n",
+        "import sys\nx = 5\nif x > 3:\n    print('끝')\n    sys.exit()\nprint('안 나옴')\n",
+    ]
+
+    def test_original_code_solves_every_case(self):
+        for src in self.SAMPLES:
+            built = d.build_cases(src)
+            self.assertTrue(built["ok"] and built["cases"], src)
+            keep = [object() for _ in range(500)]    # 메모리 주소가 달라져도 맞아야 한다
+            self.assertTrue(d.check_fix(src, built["expected"])["solved"], src)
+            del keep
+
+    def test_clock_is_given_back(self):
+        import datetime
+        import time
+        before = time.time, time.sleep, datetime.datetime, datetime.date
+        for src in self.SAMPLES + ["import time\ntime.sleep('a')\n"]:
+            d.run_code(src)
+        self.assertEqual((time.time, time.sleep, datetime.datetime, datetime.date), before)
+
+    def test_missing_module_is_not_the_students_fault(self):
+        err = {"type": "ModuleNotFoundError", "message": "No module named 'matplotlib'", "line": 1}
+        self.assertIn("코랩", d.explain_error(err)["body"])
+
+
 class LineQuestion(unittest.TestCase):
     def test_answers_are_real(self):
         for p in PROGRAMS:

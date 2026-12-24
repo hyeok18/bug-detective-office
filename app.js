@@ -798,6 +798,7 @@ const SUSPICIOUS = [
   { re: /）/g, to: ")", what: "한글 자판 괄호(）)" },
   { re: /＝/g, to: "=", what: "한글 자판 등호(＝)" },
   { re: /＋/g, to: "+", what: "한글 자판 더하기(＋)" },
+  { re: /^[ ]*[!%].*$/gm, to: "", what: "코랩 전용 명령(!pip, %matplotlib 같은 줄)" },
   { re: /\t/g, to: "    ", what: "탭 문자(스페이스 4칸으로 바꿈)" },
 ];
 
@@ -807,8 +808,8 @@ function checkPaste() {
   const w = $("#maker-warn");
   if (!found.length) { w.classList.add("hidden"); return; }
   w.classList.remove("hidden");
-  w.innerHTML = BROWN_FACE + "PPT나 한글 문서에서 복사하면 생기는 글자가 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
-    '. 파이썬은 이 글자를 못 읽어요. <button class="btn small" data-action="fix-paste">자동으로 고치기</button>';
+  w.innerHTML = BROWN_FACE + "파이썬이 못 읽는 것이 섞여 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
+    '. PPT, 한글 문서, 코랩에서 복사하면 생겨요. <button class="btn small" data-action="fix-paste">자동으로 고치기</button>';
 }
 
 function fixPaste() {
@@ -843,8 +844,8 @@ async function makeCases(prefill) {
     return;
   }
   if (!res.ok) {
-    const e = res.error;
-    const ex = res.explain;
+    const e = res.error, ex = res.explain;
+    if (!e) { box.innerHTML = `<h4>만들어진 사건</h4><p><b>${esc(ex.title)}</b><br>${esc(ex.body)}</p>`; return; }
     let extra = "";
     if (e.type === "InputShortage") extra = "<p>코드에 input()이 있어요. 아래 <b>예시 입력</b> 칸에 input()이 부르는 횟수만큼 값을 한 줄에 하나씩 적어 주세요.</p>";
     if (e.type === "FileNotFoundError") extra = "<p>이 코드는 미리 있는 파일을 읽어요. 파일을 만드는(쓰는) 코드를 앞에 함께 붙여 넣어 주세요.</p>";

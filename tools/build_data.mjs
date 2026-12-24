@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(root + p, "utf8");
 const write = (p, data) => writeFileSync(root + p, JSON.stringify(data));
 
-const py = await loadPyodide({ indexURL: root + "vendor/pyodide/" });
+const py = await loadPyodide({ indexURL: root + "vendor/pyodide/", env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } });
 for (const [name, path] of [["detective", "engine/detective.py"], ["programs", "data/programs.py"], ["quizzes", "data/quizzes.py"], ["error_examples", "data/error_examples.py"]]) {
   py.FS.writeFile(`/home/pyodide/${name}.py`, read(path));
 }

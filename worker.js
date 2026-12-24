@@ -13,7 +13,8 @@ function lockDown() {
 }
 
 const ready = (async () => {
-  const py = await loadPyodide({ indexURL: new URL("./vendor/pyodide/", import.meta.url).href });
+  const py = await loadPyodide({ indexURL: new URL("./vendor/pyodide/", import.meta.url).href,
+    env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } });
   const src = await (await fetch(new URL("./engine/detective.py", import.meta.url))).text();
   py.FS.writeFile("/home/pyodide/detective.py", src);
   py.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import detective");

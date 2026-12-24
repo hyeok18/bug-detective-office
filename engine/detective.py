@@ -11,6 +11,7 @@
 import ast
 import builtins
 import contextlib
+import datetime
 import io
 import json
 import keyword
@@ -39,8 +40,82 @@ class _InputShortage(Exception):
     pass
 
 
-def run_code(src, inputs=None, files=None, watch=None):
+CLOCK_START = 1772409600    # 사건 속 시각: 2026년 3월 2일 0시 (UTC)
+
+
+@contextlib.contextmanager
+def _same_every_time(src, namespace):
+    """시각, 난수, id()처럼 실행할 때마다 달라지는 값을 붙잡아 둔다.
+
+    같은 코드는 언제 돌려도 같은 결과가 나와야 사건을 채점할 수 있다.
+    시계는 물어볼 때마다 아주 조금, sleep을 하면 그만큼 흐른다.
+    """
+    random.seed(7)
+    now = [float(CLOCK_START)]
+
+    def clock():
+        now[0] += 1 / 1024
+        return now[0]
+
+    def sleep(sec):
+        now[0] += sec
+
+    def moment(sec=None):
+        return real["gmtime"](clock() if sec is None else sec)
+
+    fake = dict.fromkeys(("time", "perf_counter", "monotonic", "process_time"), clock)
+    fake.update(sleep=sleep, localtime=moment, gmtime=moment,
+                time_ns=lambda: int(clock() * 10 ** 9),
+                ctime=lambda sec=None: time.asctime(moment(sec)),
+                strftime=lambda form, when=None: real["strftime"](form, when or moment()))
+    real = {name: getattr(time, name) for name in fake}
+    real_dates = datetime.datetime, datetime.date
+    if "datetime" in src:
+        utc = datetime.timezone.utc
+
+        class FixedDatetime(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                moment = cls.fromtimestamp(clock(), utc)
+                return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+            @classmethod
+            def today(cls):
+                return cls.now()
+
+            @classmethod
+            def utcnow(cls):
+                return cls.now()
+
+        class FixedDate(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 3, 2)
+
+        FixedDatetime.__name__, FixedDate.__name__ = "datetime.datetime", "datetime.date"
+        datetime.datetime, datetime.date = FixedDatetime, FixedDate
+    if "id(" in src:
+        seen = {}      # 진짜 id → (물건, 보여 줄 번호). 물건을 붙잡아 둬야 번호가 다시 쓰이지 않는다.
+        namespace["id"] = lambda thing: seen.setdefault(id(thing), (thing, 140000000000000 + 64 * len(seen)))[1]
+    for name, func in fake.items():
+        setattr(time, name, func)
+    try:
+        yield
+    finally:
+        for name, func in real.items():
+            setattr(time, name, func)
+        datetime.datetime, datetime.date = real_dates
+
+
+def _same_output(a, b):
+    """<__main__.Dog object at 0x7f…>의 주소는 실행할 때마다 달라서 비교하지 않는다."""
+    return re.sub(r" at 0x[0-9a-fA-F]+", "", a) == re.sub(r" at 0x[0-9a-fA-F]+", "", b)
+
+
+def run_code(src, inputs=None, files=None, watch=None, live=False):
     """코드를 실행하고 출력과 에러 정보를 돌려준다.
+
+    live면 시계와 난수를 진짜로 쓴다 (채점하지 않고 그냥 실행해 볼 때).
 
     watch(frame, output_length)를 주면 사건 코드의 줄을 실행하기 직전마다 불러 준다.
     """
@@ -80,9 +155,7 @@ def run_code(src, inputs=None, files=None, watch=None):
                 watch(frame, out.tell())
         return tracer
 
-    # 같은 코드는 언제 돌려도 같은 결과가 나와야 사건을 채점할 수 있다.
-    random.seed(7)
-    old_sleep, time.sleep = time.sleep, lambda _sec: None
+    old_sleep, time.sleep = time.sleep, lambda _sec: None      # 기다리지 않고 바로 넘어간다
     old_cwd = os.getcwd()
     workdir = tempfile.mkdtemp(prefix="case_")
     namespace = {"__name__": "__main__", "input": fake_input}
@@ -93,7 +166,8 @@ def run_code(src, inputs=None, files=None, watch=None):
                 f.write(content)
         sys.settrace(tracer)
         try:
-            with contextlib.redirect_stdout(out):
+            fixed = contextlib.nullcontext() if live else _same_every_time(src, namespace)
+            with contextlib.redirect_stdout(out), fixed:
                 exec(code, namespace)
         finally:
             sys.settrace(None)
@@ -109,6 +183,8 @@ def run_code(src, inputs=None, files=None, watch=None):
             "type": "InputShortage", "message": "input()에 넣을 예시 입력이 모자라요.",
             "line": None, "text": "예시 입력이 모자랍니다.",
         }
+    except SystemExit:
+        pass              # sys.exit()나 quit()로 스스로 끝낸 것은 에러가 아니다
     except BaseException as e:  # 사건 코드에서 난 에러
         result["ok"] = False
         result["error"] = _runtime_error_info(e)
@@ -1466,7 +1542,7 @@ ERROR_GUIDE = [
     ("RecursionError", "", "함수가 자기 자신을 끝없이 불렀어요",
      "재귀 함수에 멈추는 조건이 있는지 확인하세요."),
     ("TooLong", "", "실행이 끝나지 않아요",
-     "while 반복의 조건이 계속 참인지, 반복 안에서 조건이 바뀌는지 확인하세요."),
+     "while 반복의 조건이 계속 참인지, 반복 안에서 조건이 바뀌는지 확인하세요. 끝나는 반복이 맞다면 너무 많이 도는 거예요. 도는 횟수를 줄여 보세요."),
     ("InputShortage", "", "예시 입력이 모자라요",
      "input()이 부르는 횟수만큼 예시 입력을 적어 주세요."),
 ]
@@ -1522,11 +1598,20 @@ _METHOD_HINTS = {
 }
 
 
+# 파이썬에 처음부터 들어 있지 않아서 브라우저에서는 쓸 수 없는, 수업에 자주 나오는 모듈
+_OUTSIDE_MODULES = {"numpy", "pandas", "matplotlib", "seaborn", "sklearn", "scipy", "requests", "bs4", "PIL", "cv2", "tensorflow",
+                    "torch", "turtle", "tkinter", "pygame", "google", "openpyxl", "folium", "plotly", "wordcloud", "konlpy", "selenium"}
+
+
 def explain_error(err):
     if not err:
         return None
     if err.get("hint"):
         return {"title": "문법이 틀렸어요", "body": err["hint"]}
+    m = re.match(r"No module named '(\w+)", err["message"])
+    if m and err["type"] == "ModuleNotFoundError" and m[1] in _OUTSIDE_MODULES:
+        return {"title": "이 사이트에는 없는 모듈이에요",
+                "body": "%s 모듈은 따로 설치하거나 창을 띄워야 해서 여기서는 못 써요. 코드가 틀린 것은 아니니 코랩에서 실행해 보세요." % m[1]}
     m = re.match(r"'(\w+)' object has no attribute '(\w+)'", err["message"])
     if m and err["type"] == "AttributeError":
         hint = _METHOD_HINTS.get(m.groups())
@@ -1560,6 +1645,9 @@ def find_candidates(src):
     return src_n, cands
 
 
+UNSTABLE = {"title": "실행할 때마다 결과가 달라요", "body": "매번 바뀌는 값을 써서 사건으로 만들 수 없어요."}
+
+
 def build_cases(src, inputs=None, files=None):
     """정상 코드에서 사건 목록을 만든다."""
     try:
@@ -1572,6 +1660,8 @@ def build_cases(src, inputs=None, files=None):
     if not base["ok"]:
         return {"ok": False, "reason": "runtime", "error": base["error"],
                 "explain": explain_error(base["error"]), "cases": []}
+    if not _same_output(base["output"], run_code(src, inputs, files)["output"]):
+        return {"ok": False, "reason": "unstable", "error": None, "explain": UNSTABLE, "cases": []}
     src_n, cands = find_candidates(src)
     cases = []
     seen = set()
@@ -1580,7 +1670,7 @@ def build_cases(src, inputs=None, files=None):
             continue
         seen.add(c["code"])
         r = run_code(c["code"], inputs, files)
-        if r["ok"] and r["output"] == base["output"]:
+        if r["ok"] and _same_output(r["output"], base["output"]):
             continue      # 결과가 같으면 사건이 아니다
         if not r["ok"] and r["error"]["type"] == "InputShortage":
             continue      # 화면에 보여 줄 에러가 없어서 단서가 되지 않는다
@@ -1658,7 +1748,7 @@ def motives_for(kind, present=None, rng=None):
 
 def check_fix(fixed_src, expected, inputs=None, files=None):
     r = run_code(fixed_src, inputs, files)
-    solved = r["ok"] and r["output"] == expected
+    solved = r["ok"] and _same_output(r["output"], expected)
     return {"solved": solved, "run": r, "explain": explain_error(r["error"])}
 
 
@@ -1697,10 +1787,9 @@ def try_snippet(src, earlier=None):
                     r, inputs = r2, guess
                     break
         if r["ok"]:
-            if run_code(code, inputs)["output"] != r["output"]:
+            if not _same_output(run_code(code, inputs)["output"], r["output"]):
                 return {"ok": False, "reason": "unstable", "code": src, "inputs": [], "error": None,
-                        "explain": {"title": "실행할 때마다 결과가 달라요",
-                                    "body": "시간처럼 매번 바뀌는 값을 써서 사건으로 만들 수 없어요."}}
+                        "explain": UNSTABLE}
             return {"ok": True, "code": code, "inputs": inputs, "output": r["output"],
                     "merged": i > 0, "cases": len(build_cases(code, inputs)["cases"])}
         if first_error is None:
@@ -2088,7 +2177,7 @@ def api(request_json):
     if action == "build":
         res = build_cases(req["code"], req.get("inputs"), req.get("files"))
     elif action == "run":
-        r = run_code(req["code"], req.get("inputs"), req.get("files"))
+        r = run_code(req["code"], req.get("inputs"), req.get("files"), live=True)
         r["explain"] = explain_error(r["error"])
         res = r
     elif action == "check":
