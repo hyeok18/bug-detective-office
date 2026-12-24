@@ -83,8 +83,8 @@ function stripLineNumbers(lines) {
 
 const cleanText = (s) => SUSPICIOUS.reduce((t, r) => (r.to === "    " ? t : t.replace(r.re, r.to)), s).replace(/[\u200b-\u200d\ufeff\u00ad]/g, "");
 
-// 코랩·주피터 칸 앞의 [1], In [1]:
-const CELL = /^\s*(?:In\s*)?\[\s*\d{1,3}\s*\]\s*:?\s*(?=[A-Za-z_#])/;
+// 코랩·주피터 칸 앞의 [1], In [1]: (사진에서는 [를 (로 읽기도 한다)
+const CELL = /^\s*(?:In\s*)?[[(]\s*\d{1,3}\s*\]\s*:?\s*(?=[A-Za-z_#])/;
 
 // 칸이 좁아 두 줄로 꺾인 코드를 한 줄로 잇는다: 따옴표가 안 닫혔거나 계산 기호로 끝난 줄
 function joinWrapped(lines) {
@@ -587,6 +587,8 @@ function mergeOcrText(eng, kor, es, ks) {
 
 // 따옴표와 설명(#) 바깥, 곧 진짜 코드 부분만 고친다.
 function fixOcrCode(line, kor = "") {
+  const cell = line.match(CELL);
+  if (cell) return cell[0] + fixOcrCode(line.slice(cell[0].length), kor);
   let first = true;
   line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
   line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
@@ -612,7 +614,7 @@ function fixOcrCode(line, kor = "") {
     s = s.replace(/\[[lI]\]/g, "[1]").replace(/^(\s*)(?:xX|Xx)(?= =)/, "$1x").replace(/\[[oO]\]/g, "[0]").replace(/-\+/g, "+")
       .replace(/\b(\w+) x (?=(\w+))/g, (m, a, b) => (PY_WORDS.test(a) || PY_WORDS.test(b) ? m : a + " * "));
     s = s.replace(/(\w)\s?(==|!=|>=|<=|\+=|-=|\+)\s?(?=[\w"'([-])/g, "$1 $2 ").replace(/^(\s*[A-Za-z_][\w.]*) ?= ?(?=\w)/, "$1 = ");
-    s = s.replace(/\bdef[\s_]+init[\s_]*\(/, "def __init__(").replace(/\b([A-Za-z_]\w*) \(/g, (m, n) => (PY_WORDS.test(n) ? m : n + "("));
+    s = s.replace(/\bdef[\s_]+init[\s_]*\(/, "def __init__(").replace(/\b([A-Za-z_]\w*) ([([])/g, (m, n, open) => (PY_WORDS.test(n) ? m : n + open));
     // 밑줄은 자주 사라진다. 이름 두 개가 나란히 오는 파이썬 코드는 없으므로 밑줄로 잇는다
     if (/[=(:),]/.test(s) || /^\s*global /.test(s)) s = s.replace(/((?:^|\b(?:global|if|elif|while|and|or|not|return)|[=(,])\s*)is ([a-z]\w*)/g, "$1is_$2").replace(/\bdef is (?=[a-z])/, "def is_");
     if (/[=(),:]/.test(s)) s = s.replace(/\b([a-z]\w*) (?=([a-z]\w*))/g, (m, a, b) => (PY_WORDS.test(a) || PY_WORDS.test(b) ? m : `${a}_`));
