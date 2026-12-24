@@ -887,8 +887,8 @@ function renderJournal() {
   $("#journal-summary").innerHTML = `
     <div class="stat"><div class="num">${solo + helped}</div><div class="cap">해결한 사건</div></div>
     <div class="stat"><div class="num">${solo}</div><div class="cap">혼자 해결</div></div>
-    <div class="stat"><div class="num">${helped}</div><div class="cap">브라운과 함께 해결</div></div>
-    <div class="stat"><div class="num">${wrong}</div><div class="cap">헛다리 짚은 횟수</div></div>`;
+    <div class="stat"><div class="num">${helped}</div><div class="cap">브라운과 함께</div></div>
+    <div class="stat"><div class="num">${wrong}</div><div class="cap">헛다리</div></div>`;
   const rank = rankInfo();
   $("#journal-rank").innerHTML = `<b>${rank.name}</b> ${rank.next ? `<span class="muted">· ${rank.next}까지 ${rank.left}건 남았어요</span>` : ""}`;
   const tried = Object.keys(kinds).filter((k) => stats[k]?.attempts).map((k) => {

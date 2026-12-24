@@ -215,6 +215,16 @@ test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그�
   }
 });
 
+test("자료 글: 코랩 칸 번호, >>> 화면, 두 줄로 꺾인 코드", async (page) => {
+  const got = await page.evaluate(() => {
+    const read = (text) => findSnippets([{ n: 1, lines: text.split("\n").map((t) => ({ text: t.trimStart(), x: (t.length - t.trimStart().length) * 10, unit: 10, block: 0 })) }]).map((s) => s.code.trimEnd());
+    return [read("[1] total = 0\n    for i in range(3):\n        total += i\n    print(total)"), read("In [2]: a = 1\nIn [3]: print(a)\n1"),
+      read(">>> x = 5\n>>> print(x)\n5"), read('msg = "안녕 " + name + "님,\n반가워요"\nprint(msg)'), read('print("안녕)\nprint("끝")')];
+  });
+  assert.deepEqual(got, [["total = 0\nfor i in range(3):\n    total += i\nprint(total)"], ["a = 1", "print(a)"], ["x = 5\nprint(x)"],
+    ['msg = "안녕 " + name + "님, 반가워요"\nprint(msg)'], ['print("안녕)\nprint("끝")']]);
+});
+
 test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
   await page.waitForFunction(() => state.programs?.length);
   const touched = await page.evaluate(async () => {

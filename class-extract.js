@@ -83,13 +83,33 @@ function stripLineNumbers(lines) {
 
 const cleanText = (s) => SUSPICIOUS.reduce((t, r) => (r.to === "    " ? t : t.replace(r.re, r.to)), s).replace(/[\u200b-\u200d\ufeff\u00ad]/g, "");
 
+// 코랩·주피터 칸 앞의 [1], In [1]:
+const CELL = /^\s*(?:In\s*)?\[\s*\d{1,3}\s*\]\s*:?\s*(?=[A-Za-z_#])/;
+
+// 칸이 좁아 두 줄로 꺾인 코드를 한 줄로 잇는다: 따옴표가 안 닫혔거나 계산 기호로 끝난 줄
+function joinWrapped(lines) {
+  const out = [];
+  for (const l of lines) {
+    const prev = out[out.length - 1], bone = prev ? skeleton(prev.text) : "";
+    if (prev && !/"""|'''/.test(prev.text) && l.text.trim()) {
+      const open = /["']/.test(bone.replace(/""/g, "")), hanging = bracketDepth(bone) === 0 && /[+\-*/%]$|\b(and|or|not)$/.test(bone);
+      if (open || hanging) {
+        const text = prev.text.trimEnd() + " " + l.text.trim(), both = skeleton(text);
+        if (!/["']/.test(both.replace(/""/g, "")) && lineKind(text) === "code") { out[out.length - 1] = { ...prev, text }; continue; }
+      }
+    }
+    out.push(l);
+  }
+  return out;
+}
+
 function findSnippets(pages) {
   const found = [];
   for (const page of pages) {
     const blocks = new Map();
     for (const l of page.lines) { if (!blocks.has(l.block)) blocks.set(l.block, []); blocks.get(l.block).push({ ...l, text: cleanText(l.text) }); }
     for (let lines of blocks.values()) {
-      lines = stripLineNumbers(lines);
+      lines = joinWrapped(stripLineNumbers(lines));
       const prompted = lines.some((l) => /^\s*>>>/.test(l.text));
       let cur = [], depth = 0, quote = null;
       const flush = () => {
@@ -102,6 +122,11 @@ function findSnippets(pages) {
           const m = l.text.match(/^(\s*)(>>>|\.\.\.)\s?(.*)$/);
           if (!m) continue;
           l = { ...l, x: l.bodyX ?? l.x + (l.text.length - m[3].trimStart().length) * l.unit, text: m[3] };
+        }
+        const cell = !depth && l.text.match(CELL);
+        if (cell && lineKind(l.text.slice(cell[0].length)) !== "text") { // 새 칸이 시작된다
+          flush();
+          l = { ...l, x: l.bodyX ?? l.x + cell[0].length * l.unit, text: l.text.slice(cell[0].length) };
         }
         const kind = lineKind(l.text);
         if (depth > 0 || quote) l.joined = true;
@@ -155,7 +180,7 @@ function pdfLines(items) {
     for (const g of r.parts) {
       if (g.space) { spaced = true; continue; }
       const gap = s ? g.x - s.end : 0;
-      const label = s && /^(\d{1,3}|>>>|\.\.\.)$/.test(s.text.trim()); // 줄 번호나 >>> 뒤는 멀어도 한 줄
+      const label = s && /^(\d{1,3}|>>>|\.\.\.|(In ?)?\[ ?\d{1,3} ?\]:?)$/.test(s.text.trim()); // 줄 번호나 >>> 뒤는 멀어도 한 줄
       if (s && gap < g.size * (label ? 12 : 2.5)) {
         if (label) s.bodyX = g.x;
         s.text += ((spaced && gap > g.size * 0.12 || gap > g.size * 0.6) && !/\s$/.test(s.text) ? " " : "") + g.text;
