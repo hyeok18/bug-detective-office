@@ -44,7 +44,7 @@ async function renderTeam(arg) {
   const got = arg && readTeamCode(arg);
   team.cases = null;
   team.code = got ? got.code : "";
-  if (!got) return renderTeamStart(arg);
+  if (!got || !state.programs.length) return renderTeamStart(arg);
   const log = teamLog(), box = $("#team-body");
   if (log && log.done.length >= TEAM_SIZE) return renderTeamResult(log);
   box.innerHTML = `<p class="team-code">${team.code}</p>
@@ -58,7 +58,7 @@ async function renderTeam(arg) {
 
 function renderTeamStart(bad) {
   const reached = Math.max(state.course.findLastIndex((c) => solvedIn(c)), 0);
-  $("#team-body").innerHTML = `${bad ? '<p class="warn">이 번호로는 사건을 찾을 수 없어요. 링크가 잘리지 않았는지 봐 주세요.</p>' : ""}
+  $("#team-body").innerHTML = `${bad && state.programs.length ? '<p class="warn">이 번호로는 사건을 찾을 수 없어요. 링크가 잘리지 않았는지 봐 주세요.</p>' : ""}
     <p class="sub">같은 사건 ${TEAM_SIZE}건을 여럿이 동시에 풀고 기록을 비교해요. 링크를 보내면 바로 함께할 수 있어요.</p>
     <div class="ex-start"><label for="team-upto">사건 범위</label>
       <select id="team-upto">${state.course.map((c, i) => `<option value="${i}"${i === Math.max(reached, 5) ? " selected" : ""}>${esc(c)}까지</option>`).join("")}</select>

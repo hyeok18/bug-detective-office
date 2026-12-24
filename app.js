@@ -20,9 +20,16 @@ function weightedPick(items, weightOf) {
 const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SMOOTH = REDUCED ? "auto" : "smooth"; // 움직임 줄이기를 켠 사람에게는 바로 이동한다
 async function loadJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(url + " " + r.status);
-  return r.json();
+  for (let again = 0; ; again++) { // 잠깐 끊긴 것이면 조금 뒤에는 된다
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(url + " " + r.status);
+      return await r.json();
+    } catch (e) {
+      if (again === 2) throw e;
+      await new Promise((ok) => setTimeout(ok, 600 + again * 1200));
+    }
+  }
 }
 let toastTimer = 0;
 const BROWN_FACE = '<img class="face" src="assets/brown-small.png" alt="브라운:" width="20" height="20"> ';
@@ -1124,8 +1131,12 @@ document.addEventListener("click", (e) => {
   if (t.dataset.kind) { kindCase(t.dataset.kind); return; }
   if (t.classList.contains("code-line")) { pickLine(Number(t.dataset.line)); return; }
   const a = t.dataset.action;
+  if (a === "reload") { location.reload(); return; }
+  if (!state.programs.length && ["first-case", "random-case", "weak-case", "daily-case"].includes(a)) {
+    toast("사건 파일을 아직 못 받았어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요.");
+    return;
+  }
   if (a === "first-case") {
-    if (!state.programs.length) { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); return; }
     if (store.data.firstDone) startCase(nextProgram());
     else startCase(state.programs.find((p) => p.id === "receipt") || state.programs[0], { kind: "paren", tutorial: true });
   }
@@ -1191,7 +1202,10 @@ document.addEventListener("keydown", (e) => {
       for (const h of store.data.history) { const p = programs.find((x) => x.title === h.prog); if (p) store.data.solved[p.id] ||= 1; }
       store.data.solvedMoved = true; store.save();
     }
-  } catch { toast("사건 파일을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."); }
+  } catch {
+    $("#load-fail").classList.remove("hidden");
+    window.addEventListener("online", () => location.reload());
+  }
   // 파이썬(약 13MB)은 맨 나중에 받아야 느린 인터넷에서도 첫 사건이 빨리 열린다.
   firstCase.then(() => { if (!engine.ready) engine.start(); });
   // 느린 인터넷에서는 사건 파일이 뒤쪽 스크립트(class.js, team.js)보다 먼저 온다. 다 읽힌 다음에 화면을 연다.

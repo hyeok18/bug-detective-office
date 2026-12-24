@@ -509,6 +509,27 @@ test("편집기: 자동 들여쓰기를 써도 되돌리기가 된다", async (p
   assert.equal(await text(), 'print("a\\tb")');
 });
 
+test("사건 파일을 못 받으면 알려 주고, 인터넷이 돌아오면 저절로 다시 부른다", async (page, ctx) => {
+  await ctx.route("**/data/**", (r) => r.abort());
+  await page.goto(page.url().split("#")[0] + "#team/K7QF06");
+  await page.reload();
+  await page.waitForSelector("#load-fail:not(.hidden)");
+  assert.doesNotMatch(await page.textContent("#team-body"), /번호로는/); // 번호 탓이 아니다
+  await page.evaluate(() => { location.hash = "home"; });
+  for (const a of ["first-case", "random-case", "daily-case"]) if (await page.locator(`[data-action="${a}"]:visible`).count()) await page.locator(`[data-action="${a}"]:visible`).first().click();
+  await ctx.unroute("**/data/**");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(() => typeof state !== "undefined" && state.programs.length);
+  assert.ok(await page.locator("#load-fail").isHidden());
+  // 잠깐 한 번 끊긴 것은 티 나지 않게 다시 받는다
+  let first = true;
+  await ctx.route("**/data/programs.json", (r) => { if (first) { first = false; return r.abort(); } return r.continue(); });
+  await page.reload();
+  await page.waitForFunction(() => state.programs.length);
+  assert.equal(first, false);
+  assert.ok(await page.locator("#load-fail").isHidden());
+});
+
 test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이 돌아오면 그대로 이어진다", async (page, ctx) => {
   await ctx.route("**/detective.py", (r) => r.abort());
   await page.reload();
