@@ -586,3 +586,6 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 없어도 사이트는 그대로 된다 */ }));
 }
+
+// 아이폰·아이패드(아이패드는 맥이라고 말한다)에서만 기록이 지워질 수 있다고 알린다
+if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) $("#ios-note").classList.remove("hidden");

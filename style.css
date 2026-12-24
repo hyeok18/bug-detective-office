@@ -770,3 +770,7 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 .team-compare { margin-top: 34px; }
 #team-records { width: 100%; }
 @media (max-width: 700px) { .team-list li { flex-direction: column; } }
+/* 글자가 16px보다 작은 입력칸을 누르면 아이폰·아이패드가 화면을 확대해 버린다 */
+@media (pointer: coarse) {
+  .hl, .gutter, .editor textarea, .pr-answer, .small-area, input[type=text], input[type=search], #dict-search, .hack-line input, .share input, .mat-week input, .ex-start select, select { font-size: 16px; }
+}
