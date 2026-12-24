@@ -315,6 +315,22 @@ test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록"
   assert.match(await page.textContent("#team-rank"), /찾지 못했어요/);
 });
 
+test("탭 두 개에서 풀어도 서로의 기록을 덮어쓰지 않는다", async (page, ctx) => {
+  const other = await ctx.newPage();
+  await other.goto(page.url().split("#")[0]);
+  await other.waitForSelector("#engine-status.ok", { state: "attached", timeout: 60000 });
+  await start(other, "cafe", "convert"); await solveCurrent(other);
+  await start(page, "grade", "boundary"); await solveCurrent(page);
+  assert.deepEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem(STORE_KEY)).solved).sort()), ["cafe", "grade"]);
+  assert.equal(await other.evaluate(() => store.data.solved.grade), 1);
+  // 열어 둔 주차 화면도 새 기록을 가리켜야 지우기가 된다
+  await page.evaluate(() => { store.data.weeks = [{ week: 3, files: [], concepts: [], snippets: [{ code: "print(1)", ok: true }], solved: [], ran: [], reviewed: 0, read: false }]; store.save(); location.hash = "class/3"; });
+  await page.waitForSelector("#wk-run");
+  await page.evaluate(() => { store.sync(); window.confirm = () => true; });
+  await page.locator('[data-action="class-delete"]').click();
+  assert.equal(await page.evaluate(() => store.data.weeks.length), 0);
+});
+
 test("백업을 저장하고 새 브라우저에서 불러오기", async (page) => {
   await start(page, "cafe", "convert"); await solveCurrent(page);
   await page.evaluate(() => (location.hash = "journal"));

@@ -279,7 +279,8 @@ async function runRunner() {
       ? '<p class="muted">에러 없이 잘 끝났어요. 화면에 보여 주라는 말(print)이 없어서 나온 글자는 없어요.</p>'
       : sceneHTML(r, r.output, r.explain);
   } catch { out.innerHTML = '<p class="warn">실행이 끝나지 않아서 멈췄어요. 끝나지 않는 반복이 있는지 봐요.</p>'; return; }
-  if (klass.run !== null && !w.ran.includes(klass.run)) { w.ran.push(klass.run); store.save(); $(`[data-action=class-load][data-i="${klass.run}"]`)?.append(" ✓"); }
+  const now = findWeek(w.week); // 실행하는 동안 다른 탭의 기록을 받아 왔을 수 있다
+  if (now && klass.run !== null && !now.ran.includes(klass.run)) { now.ran.push(klass.run); store.save(); $(`[data-action=class-load][data-i="${klass.run}"]`)?.append(" ✓"); }
 }
 
 // 아직 안 풀어 본 (코드, 실수 종류) 짝을 먼저 낸다.
@@ -302,6 +303,7 @@ function reviewCase(w) {
   const all = weeks().filter((x) => x.week < w.week).flatMap(weekPrograms);
   startCase(pick(all), { weak: true, review: w.week, back: "class/" + w.week });
 }
+document.addEventListener("bdo:synced", () => { if (klass.week) klass.week = findWeek(klass.week.week) || klass.week; });
 document.addEventListener("bdo:case-solved", (e) => {
   const { opts, prog, kind } = e.detail;
   if (opts.week) { const w = findWeek(opts.week), k = prog.title + ":" + kind; if (w && !w.solved.includes(k)) w.solved.push(k); }

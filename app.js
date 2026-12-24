@@ -102,7 +102,12 @@ const store = {
     this.data.solved ||= {}; // 기본 사건 코드 id → 해결한 횟수
     return this;
   },
-  save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); } catch { /* 저장 공간 없음 */ } },
+  save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(this.data)); this.failed = false; }
+    catch { if (!this.failed) toast("기록을 저장하지 못했어요. 브라우저의 저장 공간이 꽉 찼거나 막혀 있어요."); this.failed = true; }
+  },
+  // 다른 탭에서 푼 기록을 받아 온다. 그러지 않으면 이 탭이 저장할 때 다른 탭의 기록을 덮어쓴다.
+  sync() { if (!this.failed) { this.load(); emit("synced"); } },
   kindStat(kind) { return (this.data.stats[kind] ||= { attempts: 0, solo: 0, helped: 0, wrongPicks: 0, wrongMotives: 0 }); },
 };
 
@@ -1120,6 +1125,8 @@ document.addEventListener("keydown", (e) => {
   $("#maker-code").addEventListener("input", checkPaste);
   $("#dict-search").addEventListener("input", renderDictionary);
   window.addEventListener("hashchange", route);
+  window.addEventListener("storage", (e) => { if (e.key === STORE_KEY || e.key === null) store.sync(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) store.sync(); });
   $("#editor").addEventListener("input", () => { if (state.cur?.step === 5) saveSession(); });
   // 처음 온 사람이 누를 첫 사건 (index.html이 먼저 받아 둔 것을 쓴다)
   const firstCase = store.data.firstDone ? Promise.resolve() : caseFile("receipt").catch(() => {});
