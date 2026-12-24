@@ -467,6 +467,80 @@ function renderCode(code, marks = {}) {
     return `<div class="${cls.join(" ")}" data-line="${n}"${pickable ? ` role="button" tabindex="0" aria-label="${n}번째 줄 지목하기: ${esc(raw[i].trim() || "빈 줄")}"` : ""}><span class="ln">${n}</span><span class="tx">${t || " "}</span></div>`;
   }).join("");
   if (focused) $(`#code-view [data-line="${focused}"][tabindex]`)?.focus({ preventScroll: true });
+  renderSpots();
+}
+
+// ── 다섯 곳 중에서 고르기 ──
+// 줄 전체에서 찾기 어려울 때, 의심스러운 조각 다섯 곳만 칠해 두고 그중에서 고르게 한다. 한 줄에 한 곳만 칠한다.
+const CHUNK = /(?:"[^"]*"|'[^']*'|\S)+/g; // 따옴표 속 빈칸에서는 끊지 않는다
+const chunksOf = (line) => [...line.replace(/\s+#.*$/, "").matchAll(CHUNK)].map((m) => [m.index, m.index + m[0].length]);
+const indentOf = (line) => line.length - line.trimStart().length;
+function changedSpot(bad, good) { // 틀린 줄에서 고칠 곳이 들어 있는 조각
+  const whole = [indentOf(bad), bad.trimEnd().length], all = chunksOf(bad);
+  if (!all.length || good.includes("\n")) return whole;
+  if (indentOf(bad) !== indentOf(good)) return [0, all[0][1]]; // 들여쓰기가 틀렸으면 빈칸까지
+  let a = 0, z = 0;
+  while (a < bad.length && bad[a] === good[a]) a++;
+  while (z < Math.min(bad.length, good.length) - a && bad[bad.length - 1 - z] === good[good.length - 1 - z]) z++;
+  const hit = all.filter(([s, e]) => s <= bad.length - z && e >= a);
+  return hit.length ? [hit[0][0], hit[hit.length - 1][1]] : whole;
+}
+const TRAITS = [/["']/, /\d/, /[([]/, /:$/, /^[^\w가-힣"']+$/, /^[\w가-힣.]+$/];
+function makeSpots(c) {
+  const lines = c.code.trimEnd().split("\n"), n = c.culprits[0], bad = lines[n - 1];
+  const from = (l) => [indentOf(l), l.trimEnd().length];
+  // 빠진 줄이나 자리가 바뀐 줄은 조각이 아니라 줄 전체가 답이다
+  const [s, e] = ["global", "reset", "order"].includes(c.kind) ? from(bad) : changedSpot(bad, c.original);
+  const indent = indentOf(bad) !== indentOf(c.original) && s === 0, whole = s === from(bad)[0] && e === from(bad)[1];
+  const want = TRAITS.map((re) => re.test(bad.slice(s, e)));
+  const rest = lines.flatMap((l, i) => {
+    const all = chunksOf(l);
+    if (!all.length || /^\s*#/.test(l) || c.culprits.includes(i + 1)) return [];
+    const at = ([a, b]) => [{ line: i + 1, s: a, e: b }];
+    if (indent) return at([0, all[0][1]]);
+    if (whole) return at(from(l));
+    // 틀린 조각과 생김새가 비슷한 조각이라야 눈에 띄지 않는다
+    const score = ([a, b]) => TRAITS.filter((re, k) => re.test(l.slice(a, b)) === want[k]).length - Math.abs(b - a - (e - s)) / 40;
+    return at(all.reduce((x, y) => (score(y) > score(x) ? y : x)));
+  });
+  if (rest.length < 2) return null; // 줄이 너무 적으면 고를 것이 없다
+  return [{ line: n, s, e }, ...shuffle(rest).slice(0, 4)].sort((x, y) => x.line - y.line);
+}
+function toggleSpots() {
+  const cur = state.cur;
+  cur.spotsOn = !cur.spotsOn;
+  renderCode(cur.c.code, currentMarks());
+  if (cur.spotsOn) say(`의심스러운 <b>${cur.spots.length}곳</b>을 칠해 뒀어요. 그중 한 곳이 틀렸어요. 빠진 기호나 빠진 줄 때문일 수도 있으니 <b>칠한 곳의 바로 옆</b>도 봐요.`);
+}
+function renderSpots() {
+  const cur = state.cur, usable = cur && !cur.practice && !cur.opts.team && cur.step === 3; // 합동 수사는 조건이 같아야 해서 뺀다
+  if (usable && cur.spots === undefined) cur.spots = makeSpots(cur.c);
+  $("#spots").classList.toggle("hidden", !usable || !cur.spots);
+  if (!usable || !cur.spots) return;
+  const raw = cur.c.code.split("\n"), wrong = cur.wrongLines || [];
+  $("#btn-spots").textContent = cur.spotsOn ? "칠한 곳 지우기" : `어려우면 ${cur.spots.length}곳 중에서 고르기`;
+  $("#btn-spots").setAttribute("aria-expanded", String(!!cur.spotsOn));
+  $("#spot-options").innerHTML = !cur.spotsOn ? "" : cur.spots.map((p, i) =>
+    `<button class="option" data-spot="${i}"${wrong.includes(p.line) ? " disabled" : ""}><b>${i + 1}</b> <span class="muted">${p.line}번째 줄</span> <code>${highlightLine(raw[p.line - 1].slice(p.s, p.e).trim())}</code></button>`).join("");
+  if (cur.spotsOn) cur.spots.forEach((p, i) => { if (!wrong.includes(p.line)) paintSpot($(`#code-view [data-line="${p.line}"] .tx`), p.s, p.e, i + 1); });
+}
+// 색을 입힌 줄의 s~e번째 글자를 칠한다. 색 구분 때문에 여러 토막일 수 있다.
+function paintSpot(el, s, e, n) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  let at = 0, first = true;
+  for (const node of nodes) {
+    const size = node.length, from = Math.max(s - at, 0), to = Math.min(e - at, size);
+    at += size;
+    if (from >= to) continue;
+    const range = document.createRange(), mark = document.createElement("mark");
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    mark.className = "spot";
+    if (first) mark.dataset.n = n;
+    first = false;
+    range.surroundContents(mark);
+  }
 }
 
 function currentMarks() {
@@ -728,13 +802,38 @@ function solve(code) {
       <button class="btn" data-action="line-quiz">브라운의 질문 받기</button>`}
       ${cur.opts.team ? "" : cur.opts.back ? `<button class="btn ghost" data-nav="${cur.opts.back}">${cur.opts.week || cur.opts.review}주차 공부로 돌아가기</button>` : '<button class="btn ghost" data-nav="journal">수사 일지 보기</button>'}
     </div>
+    <div id="flow-check"></div>
     <div id="line-quiz"></div>`;
+  if (!cur.opts.team) flowCheck(cur);
   $("#case-title").textContent = cur.c.name + " · " + cur.prog.title;
   say(cur.helped
     ? "해결했어요! 이번엔 제가 조금 도와드렸으니, 이런 종류의 사건은 나중에 다시 가져올게요."
     : pick(["완벽한 추리였어요, 탐정 도일남!", "역시 탐정 도일남! 사건 종결이에요.", "범인 체포 완료! 이 실수는 이제 안 하실 거예요."]));
   setStep(6);
   p.scrollIntoView({ behavior: SMOOTH, block: "nearest" });
+}
+
+// 고친 뒤의 한 줄 확인: 고친 코드에서 조건이나 변수의 값이 어떻게 흐르는지 묻는다. 답은 실제로 실행해서 만든다.
+async function flowCheck(cur) {
+  const q = await engine.call({ action: "flow", code: cur.prog.code, inputs: cur.prog.inputs || [], files: cur.prog.files || {}, line: cur.c.culprits[0] }, 20000).catch(() => null);
+  const box = $("#flow-check");
+  if (state.cur !== cur || !box || !q?.ok) return; // 물어볼 값이 없는 코드이거나, 벌써 다음 사건으로 넘어갔다
+  cur.flow = q;
+  box.innerHTML = `<h4 aria-level="2">한 줄 확인 <i>고친 코드에서 값이 어떻게 흐를까요?</i></h4>
+    <div class="code-view"><div class="code-line culprit"><span class="ln">${q.line}</span><span class="tx">${highlightLine(q.text)}</span></div></div>
+    <p>${camCode(q.ask)}</p>
+    <div class="options">${q.options.map((o, i) => `<button class="option" data-flow="${i}"><code>${esc(o.text)}</code></button>`).join("")}</div>
+    <p id="flow-why" class="hidden" aria-live="polite"></p>`;
+}
+function answerFlow(i) {
+  const q = state.cur.flow, btn = $(`[data-flow="${i}"]`), right = q.options[i].correct;
+  btn.classList.add(right ? "right" : "no");
+  btn.disabled = true;
+  if (!right) { say("그 값은 아니에요. 위의 코드를 보면서 값이 바뀌는 순서를 손으로 적어 봐요."); return; }
+  $$("[data-flow]").forEach((b) => (b.disabled = true));
+  $("#flow-why").innerHTML = camCode(q.flow) + ' <button class="btn small" data-action="cctv-edit">CCTV로 한 줄씩 보기</button>';
+  $("#flow-why").classList.remove("hidden");
+  say("맞아요! 고친 다음에 값이 어떻게 바뀌는지까지 보면 진짜로 이해한 거예요.");
 }
 
 // 해결한 뒤의 덤: 정상 코드에서 한 줄을 빼면 어떻게 될지 묻는다. 답은 실제로 실행해서 만든다.
@@ -1136,7 +1235,7 @@ function bindEditor(ta, gutter) {
 // 12. 클릭 연결
 // ------------------------------------------------------------------
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-action],[data-nav],[data-prog],[data-myprog],[data-delmy],[data-motive],[data-lineq],[data-kind],#code-view .code-line");
+  const t = e.target.closest("[data-action],[data-nav],[data-prog],[data-myprog],[data-delmy],[data-motive],[data-lineq],[data-flow],[data-spot],[data-kind],#code-view .code-line");
   if (!t) return;
   if (t.dataset.delmy !== undefined) {
     e.stopPropagation();
@@ -1148,6 +1247,8 @@ document.addEventListener("click", (e) => {
   if (t.dataset.prog !== undefined) { startCase(state.programs[Number(t.dataset.prog)]); return; }
   if (t.dataset.myprog !== undefined) { startCase(store.data.myPrograms[Number(t.dataset.myprog)]); return; }
   if (t.dataset.motive !== undefined) { chooseMotive(Number(t.dataset.motive)); return; }
+  if (t.dataset.flow !== undefined) { answerFlow(Number(t.dataset.flow)); return; }
+  if (t.dataset.spot !== undefined) { pickLine(state.cur.spots[Number(t.dataset.spot)].line); return; }
   if (t.dataset.lineq !== undefined) { answerLineQuiz(Number(t.dataset.lineq)); return; }
   if (t.dataset.kind) { kindCase(t.dataset.kind); return; }
   if (t.classList.contains("code-line")) { pickLine(Number(t.dataset.line)); return; }
@@ -1176,6 +1277,7 @@ document.addEventListener("click", (e) => {
   }
   else if (a === "daily-case") dailyCase();
   else if (a === "line-quiz") lineQuiz();
+  else if (a === "spots") toggleSpots();
   else if (a === "cctv-case") openCctv({ code: state.cur.c.code, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: state.cur.prog.title, expected: state.cur.c.expected });
   else if (a === "cctv-edit") openCctv({ code: $("#editor").value, inputs: state.cur.prog.inputs, files: state.cur.prog.files, title: "내가 고친 코드", expected: state.cur.c.expected });
   else if (a === "cctv-made") openCctv({ code: state.makerLast.code, inputs: state.makerLast.inputs, title: state.makerLast.title });

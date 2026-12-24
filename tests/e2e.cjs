@@ -63,6 +63,50 @@ test("사건 풀기, 체포 기록, 다음 사건", async (page) => {
   await page.waitForFunction(() => document.querySelectorAll(".wanted.got").length === 1);
 });
 
+test("칠한 곳 중에서 고르기: 모든 사건에서 틀린 곳이 칠해지고, 고르면 다음 단계로", async (page) => {
+  const bad = await page.evaluate(async () => {
+    const out = []; let few = 0, all = 0;
+    for (const p of state.programs) for (const c of (await caseFile(p.id)).cases) {
+      const spots = makeSpots(c), lines = c.code.split("\n"); all++;
+      if (!spots) { few++; continue; }
+      const hit = spots.filter((s) => c.culprits.includes(s.line)), b = lines[c.culprits[0] - 1], g = c.original;
+      let at = 0; while (at < b.length && b[at] === g[at]) at++;
+      const inside = ["global", "reset", "order"].includes(c.kind) || (hit[0].s <= at && at <= hit[0].e + 1);
+      if (hit.length !== 1 || !inside || spots.length > 5 || spots.some((s) => !lines[s.line - 1].slice(s.s, s.e).trim())) out.push([p.id, c.kind, b, g, hit]);
+    }
+    return { out: out.slice(0, 5), n: out.length, few, all };
+  });
+  assert.equal(bad.n, 0, JSON.stringify(bad));
+  assert.ok(bad.few < bad.all * 0.05, `고를 곳이 모자란 사건 ${bad.few}/${bad.all}`);
+  await start(page, "battery", "colon");
+  assert.ok(await page.isHidden("#spots"), "실행하기 전에는 없다");
+  await page.click("#btn-run");
+  await page.click("#btn-spots");
+  assert.equal(await page.locator("#code-view mark.spot[data-n]").count(), 5);
+  const text = await page.evaluate(() => $$("#code-view .tx").map((x) => x.textContent).join("\n").trim());
+  assert.equal(text, await page.evaluate(() => state.cur.c.code.trim()), "칠해도 코드 글자는 그대로");
+  const [right, wrong] = await page.evaluate(() => { const i = state.cur.spots.findIndex((s) => s.line === state.cur.c.culprits[0]); return [i, i ? 0 : 1]; });
+  await page.click(`[data-spot="${wrong}"]`);
+  assert.ok(await page.isDisabled(`[data-spot="${wrong}"]`));
+  assert.equal(await page.locator("#code-view mark.spot[data-n]").count(), 4);
+  await page.click(`[data-spot="${right}"]`);
+  await page.waitForSelector("#motive-panel:not(.hidden)");
+  assert.ok(await page.isHidden("#spots"));
+});
+
+test("한 줄 확인: 고친 뒤 조건과 self 값의 흐름을 묻는다", async (page) => {
+  for (const [id, kind, flow] of [["battery", "colon", /→/], ["account", "self", /self\./]]) {
+    await start(page, id, kind);
+    await solveCurrent(page);
+    await page.waitForSelector("[data-flow]");
+    const right = await page.evaluate(() => state.cur.flow.options.findIndex((o) => o.correct));
+    await page.click(`[data-flow="${right ? 0 : 1}"]`);
+    assert.ok(await page.isHidden("#flow-why"), "틀리면 답을 보여 주지 않는다");
+    await page.click(`[data-flow="${right}"]`);
+    assert.match(await page.textContent("#flow-why"), flow);
+  }
+});
+
 test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await start(page, "grade", "boundary");
   await page.click("#btn-clue");

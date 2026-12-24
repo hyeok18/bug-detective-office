@@ -581,7 +581,16 @@ a:focus-visible, .card:focus-visible, .wanted:focus-visible, .topic:focus-visibl
 }
 #scene > .btn { margin-top: 14px; }
 .rankup { color: var(--neon); font-size: 18px; }
-#line-quiz { margin-top: 22px; }
+#line-quiz, #flow-check:not(:empty) { margin-top: 22px; }
+#flow-check .code-view { margin: 8px 0 12px; }
+#flow-check .code-line .ln { width: 34px; padding-right: 12px; }
+#spots { margin-top: 12px; }
+#spot-options:not(:empty) { margin-top: 12px; }
+#spot-options code { white-space: pre-wrap; margin-left: 8px; }
+#spot-options b { margin-right: 10px; }
+/* 다섯 곳 중에서 고르기: 형광펜 */
+mark.spot { color: inherit; background: rgba(57, 255, 122, .24); box-shadow: 0 2px 0 var(--neon); }
+mark.spot[data-n]::before { content: attr(data-n); font-size: 11px; font-weight: 700; line-height: 1; color: #000; background: var(--neon); padding: 1px 4px; margin-right: 4px; }
 #line-quiz .code-view { margin-bottom: 12px; }
 .option pre { margin: 6px 0 0; font-family: var(--mono); font-size: 13px; color: inherit; white-space: pre-wrap; }
 .option:disabled { cursor: default; }
