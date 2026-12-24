@@ -88,9 +88,13 @@ test("덜 고친 코드에는 어디까지 맞았는지 말해 준다", async (p
       fixAdvice(c, "a = 1\nprint(b)\nprint(2)", bad("NameError", "b", 2)),
       fixAdvice(c, "a = 1\nprint(a, )\nprint( 2)", ok("1 \n2\n")),
       fixAdvice(c, "a = 1\nprint(a + 1)\nprint(2)", ok("2\n2\n")),
+      fixAdvice(c, "a = 1\n\nprint(a\nprint(2)", bad("SyntaxError", c.error.message, 3)),
+      fixAdvice(c, "a = 1\n# print(a\nprint(2)", ok("2\n")),
+      fixAdvice(c, "a = 1\n  print(a)\nprint(2)", bad("IndentationError", "unexpected indent", 2)),
+      fixAdvice(c, "a = 1\n# 메모\nprint(a\nprint(2)", bad("SyntaxError", c.error.message, 3)),
     ];
   });
-  [/바뀐 곳이 없어요/, /1번째 줄<\/b>을 바꾸셨는데/, /다른 것으로 바뀌었어요/, /띄어쓰기나 줄 바꿈/, /1번째 줄<\/b>부터 달라요/].forEach((re, i) => assert.match(got[i], re));
+  [/바뀐 곳이 없어요/, /1번째 줄<\/b>을 바꾸셨는데/, /다른 것으로 바뀌었어요/, /띄어쓰기나 줄 바꿈/, /1번째 줄<\/b>부터 달라요/, /빈 줄만/, /통째로 없애면/, /들여쓰기/, /똑같은 에러/].forEach((re, i) => assert.match(got[i], re));
 });
 
 test("새로고침해도 고치던 코드가 남는다", async (page) => {
@@ -162,7 +166,7 @@ test("수사 일지를 그림으로 저장", async (page) => {
   assert.ok(fs.statSync(await file.path()).size > 50000);
 });
 
-test("내 코드로 사건 만들기, 링크로 보내기", async (page) => {
+test("내 코드로 사건 만들기, 링크로 보내기", async (page, ctx) => {
   await page.click('.menu [data-nav="maker"]');
   await page.fill("#maker-code", "x = 3\nprint(“안녕”)\n");
   await page.click('[data-action="fix-paste"]');
@@ -174,8 +178,11 @@ test("내 코드로 사건 만들기, 링크로 보내기", async (page) => {
   await page.click('[data-action="play-made"]');
   await page.waitForFunction(() => state.cur);
   await solveCurrent(page);
-  await page.goto(link); await page.reload();
+  await page.goto(link); // 사이트를 열어 둔 탭에서 눌렀을 때
   await page.waitForSelector('[data-action="play-made"]', { timeout: 60000 });
+  const fresh = await ctx.newPage(); // 링크로 처음 들어왔을 때
+  await fresh.goto(link);
+  await fresh.waitForSelector('[data-action="play-made"]', { timeout: 60000 });
 });
 
 test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
