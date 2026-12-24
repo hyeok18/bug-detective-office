@@ -595,6 +595,8 @@ a:focus-visible, .card:focus-visible, .wanted:focus-visible, .topic:focus-visibl
 .topic.on { color: var(--neon); font-weight: 700; box-shadow: 0 2px 0 var(--neon); }
 .pr-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: start; scroll-margin-top: 80px; }
 .pr-grid .label:first-child { margin-top: 0; }
+/* 긴 코드 한 줄이 칸을 넓혀서 화면 전체를 옆으로 밀지 않게 (코드 칸 안에서만 밀린다) */
+.pr-grid > *, .case-grid > *, .maker-grid > *, .compare > *, .hero > *, .cam-body > *, .week-row > *, .cam-var > * { min-width: 0; }
 .pr-answer { border: none; border-left: 2px solid var(--line); padding: 4px 0 4px 14px; font-size: 15.5px; line-height: 1.7; min-height: 130px; }
 .pr-answer { resize: none; }
 #pr-result { margin-top: 18px; }

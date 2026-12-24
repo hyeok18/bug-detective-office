@@ -670,6 +670,21 @@ test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => 
   for (const v of ["predict", "team", "class", "journal", "dictionary"]) { await page.evaluate((h) => (location.hash = h), v); await page.waitForSelector(`#view-${v}.active`); }
 }, { fresh: true });
 
+test("좁은 휴대폰: 긴 코드나 풀이가 있어도 화면이 옆으로 밀리지 않는다", async (page) => {
+  await page.setViewportSize({ width: 340, height: 700 });
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  await page.click(".menu-btn"); await page.click('.menu [data-nav="predict"]');
+  await page.waitForFunction(() => predict.cur);
+  assert.deepEqual(await page.evaluate(() => predict.all.filter((q) => {
+    showQuiz(q); const before = document.documentElement.scrollWidth; finishQuiz(true);
+    return Math.max(before, document.documentElement.scrollWidth) > innerWidth;
+  }).map((q) => q.code)), []);
+  await page.evaluate(() => (location.hash = "dictionary"));
+  await page.waitForSelector("#view-dictionary.active details", { state: "attached" });
+  await page.evaluate(() => document.querySelectorAll("#view-dictionary details").forEach((d) => (d.open = true)));
+  assert.equal(await wide(), 0);
+}, { phone: true });
+
 test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, ctx) => {
   await page.evaluate(() => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready));
   await page.waitForFunction(() => navigator.serviceWorker.controller);
