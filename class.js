@@ -244,14 +244,14 @@ function renderWeek(w) {
   const cs = weekConcepts(w), tick = (ok) => (ok ? '<span class="tick">✓</span>' : "");
   let no = 0;
   const head = (name, ok) => `<h3 aria-level="2"><span class="muted">${++no}.</span> ${name} ${tick(ok)}</h3>`;
-  const card = (c) => `<div class="concept"><h5>${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
+  const card = (c) => `<div class="concept"><h5 aria-level="3">${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
         <p>${glossHTML(esc(c.say))}</p><pre class="ex">${esc(c.example)}</pre>
         <p class="trap"><b>자주 하는 실수</b> ${esc(c.trap)}</p>
         <button class="btn small" data-action="class-try" data-concept="${c.id}">이 예시 실행해 보기</button></div>`;
   const more = weekConcepts(w, 5, 99);
   $("#class-week").innerHTML = `
     <p><a href="#class">← 주차 목록</a></p>
-    <h2>${w.week}주차 공부</h2>
+    <h2 aria-level="1">${w.week}주차 공부</h2>
     <p class="sub">${w.files.map(esc).join(", ")}${isSample(w) ? " · 교수님 자료를 넣으면 이 예시는 저절로 사라져요." : ""}</p>
     <section class="wk">${head("이번 주 개념", w.read)}
       ${cs.map(card).join("") || '<p class="muted">자료에서 아는 개념을 못 찾았어요.</p>'}
