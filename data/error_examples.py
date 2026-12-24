@@ -81,9 +81,10 @@ EXAMPLES = {
     "파일을 찾을 수 없어요": ("f = open(\"없는파일.txt\", \"r\")\n", "f = open(\"새파일.txt\", \"w\")\n"),
     "파일을 여는 방법이 틀렸어요": ("f = open(\"memo.txt\", \"write\")\n", "f = open(\"memo.txt\", \"w\")\n"),
     "글자를 저장하는 방식의 이름이 틀렸어요": ("f = open(\"memo.txt\", \"w\", encoding=\"utf-88\")\n", "f = open(\"memo.txt\", \"w\", encoding=\"utf-8\")\n"),
+    "숫자가 너무 커요": ("print(2.0 ** 5000)\n", "print(2.0 ** 50)\n"),
     "모듈을 찾을 수 없어요": ("import maht\n", "import math\n"),
     "함수가 자기 자신을 끝없이 불렀어요": ("def down(n):\n    return down(n - 1)\ndown(3)\n", "def down(n):\n    if n == 0:\n        return 0\n    return down(n - 1)\ndown(3)\n"),
     "실행이 끝나지 않아요": ("n = 3\nwhile n > 0:\n    print(n)\n", "n = 3\nwhile n > 0:\n    print(n)\n    n = n - 1\n"),
 }
 # 이 사이트에서만 나오는 말이거나, 코드로 보여 주기 어려운 것
-NO_EXAMPLE = {"들여쓰기가 잘못됐어요", "예시 입력이 모자라요"}
+NO_EXAMPLE = {"기억 공간이 모자라요", "들여쓰기가 잘못됐어요", "예시 입력이 모자라요"}
