@@ -724,3 +724,12 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
   .ex-score .num { font-size: 56px; }
   #editor-wrap { scroll-margin-top: 200px; }
 }
+.face { width: 20px; height: 20px; object-fit: contain; vertical-align: -4px; margin-right: 2px; }
+/* 에러 사전 예시 */
+.dict-ex { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 40px; margin: 10px 0 6px; }
+.dict-ex .label { margin: 4px 0; }
+.dict-ex .code-view { font-size: 14px; }
+.dict-ex .code-line { cursor: default; border-left: 2px solid transparent; }
+.dict-ex .code-line.bad { border-left-color: var(--bad); background: linear-gradient(90deg, rgba(255, 79, 94, .12), transparent 80%); }
+.dict-ex .code-line.good { border-left-color: var(--neon); background: linear-gradient(90deg, rgba(57, 255, 122, .1), transparent 80%); }
+@media (max-width: 700px) { .dict-ex { grid-template-columns: 1fr; } }

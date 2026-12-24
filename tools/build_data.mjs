@@ -10,13 +10,13 @@ const read = (p) => readFileSync(root + p, "utf8");
 const write = (p, data) => writeFileSync(root + p, JSON.stringify(data));
 
 const py = await loadPyodide({ indexURL: root + "vendor/pyodide/" });
-for (const [name, path] of [["detective", "engine/detective.py"], ["programs", "data/programs.py"], ["quizzes", "data/quizzes.py"]]) {
+for (const [name, path] of [["detective", "engine/detective.py"], ["programs", "data/programs.py"], ["quizzes", "data/quizzes.py"], ["error_examples", "data/error_examples.py"]]) {
   py.FS.writeFile(`/home/pyodide/${name}.py`, read(path));
 }
 const out = JSON.parse(py.runPython(`
 import sys, json
 sys.path.insert(0, "/home/pyodide")
-import detective, programs, quizzes
+import detective, programs, quizzes, error_examples
 PER_KIND = 4      # 한 코드에서 같은 종류의 실수는 이만큼만 (파일 크기)
 def slim(cases):
     left, out = {}, []
@@ -37,12 +37,23 @@ quiz = []
 for q in quizzes.QUIZZES:
     r = detective.run_code(q["code"])
     quiz.append({**q, "output": r["output"], "error": r["error"], "explain": detective.explain_error(r["error"])})
+examples = []
+for t, n, title, body in detective.ERROR_GUIDE:
+    e = {"type": t, "needle": n, "title": title, "body": body}
+    if title not in error_examples.NO_EXAMPLE:
+        bad, good = error_examples.EXAMPLES[title]
+        r = detective.run_code(bad)
+        got = detective.explain_error(r["error"])
+        assert got and got["title"] == title, (title, r["error"])
+        assert detective.run_code(good)["ok"], (title, "고친 코드가 안 돌아감")
+        e.update(bad=bad, good=good, line=r["error"]["line"])
+    examples.append(e)
 json.dumps({
     "programs": progs, "cases": cases, "quizzes": quiz,
     "engine": {
         "course": programs.COURSE, "kinds": detective.KINDS,
         "similar": {k: sorted(detective.similar_kinds(k)) for k in detective.KINDS},
-        "errors": [{"type": t, "needle": n, "title": ti, "body": b} for t, n, ti, b in detective.ERROR_GUIDE],
+        "errors": examples,
     },
 }, ensure_ascii=False)
 `));

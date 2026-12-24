@@ -23,6 +23,7 @@ async function loadJSON(url) {
   return r.json();
 }
 let toastTimer = 0;
+const BROWN_FACE = '<img class="face" src="assets/brown-small.png" alt="브라운:" width="20" height="20"> ';
 function toast(text) {
   const el = $("#toast");
   el.textContent = text;
@@ -445,7 +446,7 @@ function sceneHTML(run, expected, explain) {
     if (out) html += '<div class="label">에러가 나기 전까지 출력</div><pre class="out">' + esc(out) + "</pre>";
     const e = run.error;
     html += '<div class="errbox"><div class="label">파이썬이 남긴 에러 (영어 원문)</div><div class="en">' + esc(e.text) + "</div>";
-    if (explain) html += '<div class="ko">🦆 쉽게 말하면: <b>' + esc(explain.title) + "</b><br>" + glossHTML(esc(explain.body)) + "</div>";
+    if (explain) html += '<div class="ko">' + BROWN_FACE + '쉽게 말하면: <b>' + esc(explain.title) + "</b><br>" + glossHTML(esc(explain.body)) + "</div>";
     html += "</div>";
   }
   return html;
@@ -762,7 +763,7 @@ function checkPaste() {
   const w = $("#maker-warn");
   if (!found.length) { w.classList.add("hidden"); return; }
   w.classList.remove("hidden");
-  w.innerHTML = "🦆 PPT나 한글 문서에서 복사하면 생기는 글자가 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
+  w.innerHTML = BROWN_FACE + "PPT나 한글 문서에서 복사하면 생기는 글자가 있어요: " + found.map((f) => "<b>" + esc(f.what) + "</b>").join(", ") +
     '. 파이썬은 이 글자를 못 읽어요. <button class="btn small" data-action="fix-paste">자동으로 고치기</button>';
 }
 
@@ -805,7 +806,7 @@ async function makeCases(prefill) {
     if (e.type === "FileNotFoundError") extra = "<p>이 코드는 미리 있는 파일을 읽어요. 파일을 만드는(쓰는) 코드를 앞에 함께 붙여 넣어 주세요.</p>";
     box.innerHTML = `<h4>만들어진 사건</h4>
       <p>붙여 넣은 코드가 <b>먼저 제대로 돌아가야</b> 사건을 만들 수 있어요. 지금은 에러가 나요.</p>
-      <div class="errbox"><div class="en">${esc(e.text)}</div>${ex ? `<div class="ko">🦆 <b>${esc(ex.title)}</b><br>${esc(ex.body)}</div>` : ""}</div>${extra}`;
+      <div class="errbox"><div class="en">${esc(e.text)}</div>${ex ? `<div class="ko">${BROWN_FACE}<b>${esc(ex.title)}</b><br>${esc(ex.body)}</div>` : ""}</div>${extra}`;
     return;
   }
   if (!res.cases.length) {
@@ -894,6 +895,9 @@ const GLYPHS = {
 // ------------------------------------------------------------------
 // 10. 에러 사전
 // ------------------------------------------------------------------
+const changedLine = (bad, good) => { const b = bad.split("\n"), n = good.split("\n").findIndex((l, i) => l !== b[i]); return n + 1; };
+const exampleHTML = (code, line, mark) => `<div class="label">${mark === "bad" ? "에러가 나는 코드" : "고친 코드"}</div><div class="code-view">` +
+  highlightPy(code.replace(/\n$/, "")).map((h, i) => `<div class="code-line${i + 1 === line ? " " + mark : ""}"><span class="ln">${i + 1}</span><span class="tx">${h || " "}</span></div>`).join("") + "</div>";
 function renderDictionary() {
   renderTerms();
   const q = ($("#dict-search").value || "").trim().toLowerCase();
@@ -910,7 +914,7 @@ function renderDictionary() {
     return `<div class="dict-item"><div class="head">${m ? '<span class="met-dot"></span>' : ""}
       <span class="type">${esc(g.type)}</span>${g.needle ? `<span class="needle">"${esc(g.needle)}"</span>` : ""}
       <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</div>
-      <p>${esc(g.body)}</p></div>`;
+      <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</div>`;
   }).join("") || '<p class="muted">찾는 에러가 없어요. 에러 종류(예: TypeError)로 검색해 보세요.</p>';
 }
 
