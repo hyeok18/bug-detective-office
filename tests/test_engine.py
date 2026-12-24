@@ -250,6 +250,12 @@ class Files(unittest.TestCase):
         self.assertIn("`totl` 이름이 아직 없어요", says("total = 1\nprint(totl)\n")[1])
         got = says("n = 0\ndef up():\n    n = n + 1\nup()\n")
         self.assertIn("함수 안에는 아직 없어요", got[-2])
+        self.assertIn("`k` 이름이 아직 없어요", says("a = [i * k for i in range(3)]\n")[0])
+        self.assertNotIn("에러가 나요", says("f = lambda x: x + k\nprint(f(1))\n")[0])
+        self.assertIn("`a`에 `2`, `b`에 `1`", says("a = 1\nb = 2\na, b = b, a\nprint(a, b)\n")[2])
+        self.assertIn("`a`에 `3`, `b`에 `4`", says("a, b = map(int, input().split())\nprint(a)\n", ["3 4"])[0])
+        got = says("def g(x):\n    return x / 0\ntry:\n    y = g(3)\nexcept ZeroDivisionError:\n    y = 0\n")
+        self.assertIn("부른 곳에 있는 except", got[3])
         self.assertIn("쓰기용으로 연 파일", says("f = open('b.txt', 'w')\nf.read()\n")[1])
 
 

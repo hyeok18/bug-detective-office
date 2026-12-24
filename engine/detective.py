@@ -1993,15 +1993,17 @@ def _narrate(node, frame):
     return "이 줄을 실행해요."
 
 
-def _why_broke(node, frame):
+def _why_broke(node, frame, error):
     """에러가 난 줄: 거기 쓰인 이름에 지금 무엇이 들어 있는지, 없는 이름은 무엇인지."""
+    if isinstance(node, ast.Raise):
+        return "이 줄이 일부러 에러를 내요. 잡아 주는 except가 없어서 프로그램이 멈춰요."
     env, seen = _names_at(frame), []
     head = [n for n in ast.iter_child_nodes(node) if not isinstance(n, (ast.stmt, ast.ExceptHandler))]
     for part in head:
         for n in ast.walk(part):
             if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Load) and not isinstance(node, ast.AugAssign):
                 continue
-            if n.id not in env and not hasattr(builtins, n.id):
+            if n.id not in env and "'%s'" % n.id in error["message"] and error["type"] in ("NameError", "UnboundLocalError"):
                 inside = n.id in frame.f_code.co_varnames and n.id in frame.f_globals
                 return "이 줄을 하려는데 `%s`%s" % (n.id, " 값이 함수 안에는 아직 없어요. 바깥에 있는 것과는 다른 변수로 봐요."
                                               if inside else " 이름이 아직 없어요.")
@@ -2011,13 +2013,15 @@ def _why_broke(node, frame):
     return "이 줄을 하려는데 에러가 나요." + (" 지금 " + tell + " 값이 들어 있어요." if tell else "")
 
 
-def _tell_result(steps, meta, output, error=None):
+def _tell_result(steps, meta, output, error=None, cut=False):
     """뒷장면을 보고 나서야 알 수 있는 것을 설명에 채운다: 이번에 꺼낸 값, 화면에 나온 글, 불려 간 함수."""
     last = max((i for i, st in enumerate(steps[:len(meta)]) if error and st["line"] == error["line"]), default=None)
+    if last is not None and last < len(meta) - 1 and meta[last][0] and any(isinstance(n, ast.Lambda) for n in ast.walk(meta[last][0])):
+        last = None                                    # 에러는 나중에 lambda를 부를 때 났다
     for i, (node, frame) in enumerate(meta):
         step = steps[i]
         if i == last and node:
-            step["say"] = _why_broke(node, frame)
+            step["say"] = _why_broke(node, frame, error)
             continue
         after = i + 1
         while after < len(meta) and meta[after][1] is not frame:
@@ -2037,13 +2041,17 @@ def _tell_result(steps, meta, output, error=None):
                 and not isinstance(node, ast.Raise):
             step["say"] = "이 줄을 하다가 에러가 났어요. 바로 멈추지 않고 아래 except를 보러 가요."
             continue
+        if after == len(meta) > i + 1 and step["fn"] and not hasattr(node, "body") and isinstance(meta[i + 1][0], ast.ExceptHandler) \
+                and not isinstance(node, ast.Raise) and not (isinstance(node, ast.Return) and (not node.value or _peek(node.value, frame))):
+            step["say"] = "이 줄을 하다가 에러가 났어요. 이 함수를 부른 곳에 있는 except를 보러 가요."
+            continue
         if isinstance(node, ast.For):
             took = later and after < len(meta) and any(meta[after][0] is n for n in ast.walk(ast.Module(node.body, [])))
             if took and not called:
                 got = [later["vars"].get(n.id) for n in ast.walk(node.target) if isinstance(n, ast.Name)]
                 if got and None not in got:
                     step["say"] = "`%s`에서 `%s` 값을 꺼내 `%s`에 넣어요." % (ast.unparse(node.iter), ", ".join(got), _bare(node.target))
-            elif not called and not (after < len(meta) and meta[after][0] is node):
+            elif not called and not (after < len(meta) and meta[after][0] is node) and not (cut and after == len(meta)):
                 step["say"] = "`%s`에서 더 꺼낼 값이 없어서 반복이 끝나요." % ast.unparse(node.iter)
         elif called and isinstance(node, (ast.If, ast.While)):
             step["say"] = "조건을 알아보려고 `%s()` 함수 안으로 들어가요." % fn
@@ -2067,6 +2075,14 @@ def _tell_result(steps, meta, output, error=None):
                 step["say"] = "입력한 글자를 그대로 `%s`에 넣어요: `%s`. input은 숫자를 쳐도 글자로 받아요." % (target.id, got)
             elif got and func in ("int", "float") and isinstance(value.args[0], ast.Call) and ast.unparse(value.args[0].func) == "input":
                 step["say"] = "입력한 글자를 `%s()`가 숫자로 바꿔서 `%s`에 `%s` 값을 넣어요." % (func, target.id, got)
+            elif got:
+                step["say"] = "입력을 받아서 `%s`에 `%s` 값을 넣어요." % (target.id, got)
+            elif isinstance(target, ast.Tuple) and all(isinstance(t, ast.Name) and t.id in later["vars"] for t in target.elts):
+                step["say"] = "입력을 나눠서 " + ", ".join("`%s`에 `%s`" % (t.id, later["vars"][t.id]) for t in target.elts) + " 값을 넣어요."
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple) and later \
+                and all(isinstance(t, ast.Name) and t.id in later["vars"] for t in node.targets[0].elts):
+            step["say"] = "오른쪽을 먼저 다 계산한 다음 " + ", ".join(
+                "`%s`에 `%s`" % (t.id, later["vars"][t.id]) for t in node.targets[0].elts) + " 값을 넣어요."
         elif isinstance(node, ast.With) and any(n is node and f is frame for n, f in meta[:i]):
             step["say"] = "안쪽 줄이 끝나서 정리해요. 파일이면 여기서 저절로 닫혀요."
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) \
@@ -2135,7 +2151,8 @@ def trace_code(src, inputs=None, files=None):
                       "say": "여기서 에러가 나서 멈췄어요." if r["error"] else
                       "장면이 너무 많아서 중간은 건너뛰었어요. 이건 다 끝난 뒤의 모습이에요." if state["full"] else
                       "모든 줄을 실행했어요. 끝!"})
-    _tell_result(steps, meta, out, None if state["full"] or r["error"] and r["error"]["type"] == "TooLong" else r["error"])
+    _tell_result(steps, meta, out, None if state["full"] or r["error"] and r["error"]["type"] == "TooLong" else r["error"],
+                 cut=state["full"])
     return {"ok": r["ok"], "steps": steps, "output": out, "error": r["error"],
             "explain": explain_error(r["error"]), "cut": state["full"] and not r["ok"]}
 
