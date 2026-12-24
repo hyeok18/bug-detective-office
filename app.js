@@ -400,6 +400,7 @@ function openCase(prog, c, opts = {}) {
   $("#editor-wrap").classList.add("hidden");
   $("#code-view").classList.remove("hidden");
   $("#btn-run").classList.remove("hidden");
+  $("#btn-run").textContent = "▶ 실행해 보기";
   $("#code-title").innerHTML = "사건 코드 <i>고장 난 코드</i>";
   renderCode(c.code);
   setStep(1);
@@ -557,6 +558,7 @@ async function runCase(quiet = false) {
       : '<button class="btn small" data-action="cctv-case">CCTV로 한 줄씩 돌려 보기</button>');
   cur.errLine = c.error ? c.error.line : null;
   cur.ran = true;
+  $("#btn-run").textContent = "▶ 다시 실행";
   if (cur.step < 3) setStep(3);
   renderCode(c.code, currentMarks());
   emit("ran");
@@ -765,7 +767,8 @@ function solve(code) {
     <div id="flow-check"></div>
     <div id="line-quiz"></div>`;
   if (!cur.opts.team) flowCheck(cur);
-  $("#case-title").textContent = cur.c.name + " · " + cur.prog.title;
+  $("#case-title").textContent = cur.c.name;
+  $("#case-concept").textContent = `${cur.prog.title}, ${cur.prog.concept || cur.c.concept}`;
   say(cur.helped
     ? "해결했어요! 이번엔 제가 조금 도와드렸으니, 이런 종류의 사건은 나중에 다시 가져올게요."
     : pick(["완벽한 추리였어요, 탐정 도일남!", "역시 탐정 도일남! 사건 종결이에요.", "범인 체포 완료! 이 실수는 이제 안 하실 거예요."]));
@@ -1069,14 +1072,31 @@ function findErrors(text) {
     return true;
   });
 }
+// 에러 종류를 초보자가 겪는 상황으로 묶는다
+const ERROR_GROUPS = [
+  ["읽다가 멈췄어요", "글자를 잘못 써서 파이썬이 실행을 시작도 못 했어요.", ["SyntaxError", "IndentationError", "TabError"]],
+  ["종류가 안 맞아요", "글자와 숫자처럼, 함께 쓸 수 없는 값을 함께 썼어요.", ["TypeError"]],
+  ["찾는 게 없어요", "그런 이름, 번호, 열쇠(key)가 없어요.", ["NameError", "UnboundLocalError", "AttributeError", "IndexError", "KeyError", "LookupError"]],
+  ["값이 이상해요", "종류는 맞는데 그 값으로는 할 수 없는 일이에요.", ["ValueError", "ZeroDivisionError", "OverflowError"]],
+  ["파일이나 도구를 못 열어요", "파일 이름, 여는 방법, import를 봐요.", ["FileNotFoundError", "UnsupportedOperation", "ModuleNotFoundError", "ImportError"]],
+  ["그 밖에", "끝나지 않는 반복과 재귀, 모자란 입력이 여기 있어요.", null],
+];
 function renderDictionary() {
   renderTerms();
   const q = $("#dict-search").value, items = findErrors(q), met = store.data.errorsMet;
-  $("#dict-list").innerHTML = items.map((g) => {
-    const m = met[g.type + "|" + g.title];
-    return `<details class="dict-item"${q.trim() ? " open" : ""}><summary class="head"><span class="type">${m ? '<span class="met-dot"></span> ' : ""}${esc(g.type)}</span>
-      <span class="title">${esc(g.title)}${g.needle ? `<span class="needle">${esc(g.needle)}</span>` : ""}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
+  const known = ERROR_GROUPS.flatMap((x) => x[2] || []);
+  let last = "";
+  const row = (g) => {
+    const m = met[g.type + "|" + g.title], same = g.type === last; // 같은 종류가 이어지면 이름은 처음 한 번만 보여 준다
+    last = g.type;
+    return `<details class="dict-item"${q.trim() ? " open" : ""}><summary class="head"><span class="type${same ? " same" : ""}">${esc(g.type)}</span>
+      <span><span class="title">${esc(g.title)}</span>${g.needle ? `<span class="needle">${esc(g.needle)}</span>` : ""}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
       <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</details>`;
+  };
+  $("#dict-list").innerHTML = ERROR_GROUPS.map(([name, say, types]) => {
+    const list = items.filter((g) => (types ? types.includes(g.type) : !known.includes(g.type)));
+    if (types) list.sort((x, y) => types.indexOf(x.type) - types.indexOf(y.type));
+    return list.length ? `<section class="dict-group"><h3 aria-level="2">${name}</h3><p class="sub">${say}</p>${list.map(row).join("")}</section>` : "";
   }).join("") || '<p class="muted">찾는 에러가 없어요. 에러 종류(예: TypeError)로 검색해 보세요.</p>';
 }
 

@@ -31,7 +31,32 @@ const start = (page, id, kind) => page.evaluate(([i, k]) => startCase(state.prog
   .then(() => page.waitForFunction((i) => state.cur?.prog.id === i && document.querySelector("#code-view .code-line"), id));
 
 // ── 시험 ──
+test("첫 화면: 틀린 줄을 고르면 고쳐지고, 차림표 번호와 에러 메시지가 통한다", async (page) => {
+  assert.ok(await page.locator("#tour").isHidden(), "처음부터 창으로 가로막지 않는다");
+  await page.click('[data-front="1"]');
+  await page.waitForFunction(() => /멀쩡해요/.test(document.querySelector("#front-line").textContent));
+  assert.ok(await page.isEnabled('[data-front="2"]'));
+  await page.click('[data-front="2"]');
+  await page.waitForFunction(() => /문 열었어요/.test(document.querySelector("#boot").textContent));
+  // 첫 화면의 에러 글과 결과는 진짜 파이썬이 하는 말과 같아야 한다
+  const [bad, good] = await page.evaluate(async () => {
+    const run = (lines) => engine.call({ action: "run", code: lines.join("\n"), inputs: [] }, 60000);
+    return [await run(FRONT.code), await run(FRONT.code.map((l, i) => (i + 1 === FRONT.culprit ? FRONT.fixed : l)))];
+  });
+  assert.match(bad.error.type + ": " + bad.error.message, new RegExp(await page.evaluate(() => FRONT.error.split("\n")[1].replace(/[()]/g, "\\$&"))));
+  assert.equal(good.output.trim(), await page.evaluate(() => FRONT.output));
+  await page.fill("#cmd-in", "없는 메뉴"); await page.press("#cmd-in", "Enter");
+  assert.match(await page.textContent("#cmd-msg"), /못 찾았어요/);
+  await page.fill("#cmd-in", "TypeError: can only concatenate str (not \"int\") to str"); await page.press("#cmd-in", "Enter");
+  await page.waitForSelector("#view-dictionary.active .dict-item[open]");
+  await page.evaluate(() => { location.hash = "home"; }); await page.waitForSelector("#view-home.active");
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("2"); await page.keyboard.press("Enter");
+  await page.waitForSelector("#view-predict.active");
+}, { fresh: true });
+
 test("처음 온 사람: 연습 사건을 끝까지", async (page) => {
+  await page.click('.menu [data-action="tour"]');
   await page.click("#tour-first");
   await page.click("#coach-next");
   await page.click("#btn-run");
@@ -708,7 +733,7 @@ test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이
 test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => {
   await page.addInitScript(() => { for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("막힘", "SecurityError"); } }); });
   await page.reload(); await page.waitForFunction(() => state.programs.length);
-  await page.waitForSelector("#tour:not(.hidden)"); await page.keyboard.press("Escape");
+  await page.click('.menu [data-action="tour"]'); await page.waitForSelector("#tour:not(.hidden)"); await page.keyboard.press("Escape");
   await start(page, "grade", "boundary"); await solveCurrent(page);
   await page.click("#mute-btn");
   for (const v of ["predict", "team", "class", "journal", "dictionary"]) { await page.evaluate((h) => (location.hash = h), v); await page.waitForSelector(`#view-${v}.active`); }

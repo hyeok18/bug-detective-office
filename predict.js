@@ -21,7 +21,7 @@ function renderTopics() {
   const names = state.course.filter((c) => predict.all.some((q) => q.concept === c));
   const row = (name, label, list) => {
     const ok = list.filter((q) => log[quizKey(q)]?.ok).length;
-    return `<button class="topic${predict.topic === name ? " on" : ""}" data-topic="${esc(name)}" aria-pressed="${predict.topic === name}">${esc(label)} <span class="${ok === list.length ? "tick" : "muted"}">${ok}/${list.length}</span></button>`;
+    return `<button class="topic${predict.topic === name ? " on" : ""}" data-topic="${esc(name)}" aria-pressed="${predict.topic === name}">${esc(label)}${ok ? ` <span class="${ok === list.length ? "tick" : "muted"}">${ok}/${list.length}</span>` : ""}</button>`;
   };
   $("#pr-topics").innerHTML = row("", "전체", predict.all) + names.map((n) => row(n, n, predict.all.filter((q) => q.concept === n))).join("");
 }
