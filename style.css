@@ -533,7 +533,7 @@ body.hack-mode .mute-btn { bottom: 8px; }
 @media (max-width: 900px) {
   .week-row { grid-template-columns: 68px 1fr; gap: 2px 12px; }
   .week-prog { grid-column: 2; }
-  .snip-code, .concept .ex { font-size: 13px; }
+  .concept .ex { font-size: 13px; }
   .snip-tabs .btn { white-space: normal; text-align: left; }
 }
 
@@ -774,5 +774,5 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 @media (max-width: 700px) { .team-list li { flex-direction: column; } }
 /* 글자가 16px보다 작은 입력칸을 누르면 아이폰·아이패드가 화면을 확대해 버린다 */
 @media (pointer: coarse) {
-  .hl, .gutter, .editor textarea, .pr-answer, .small-area, input[type=text], input[type=search], #dict-search, .hack-line input, .share input, .mat-week input, .ex-start select, select { font-size: 16px; }
+  .hl, .gutter, .editor textarea, .pr-answer, .small-area, input[type=text], input[type=search], #dict-search, .hack-line input, .share input, .mat-week input, .snip-code, .ex-start select, select { font-size: 16px; }
 }

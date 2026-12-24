@@ -1043,6 +1043,22 @@ function symbolBar(ta) {
   return bar;
 }
 
+// 코드 칸에 직접 친 글자를 파이썬이 읽는 글자로 바꿔 넣는다.
+document.addEventListener("beforeinput", (e) => {
+  const ta = e.target;
+  if (e.inputType !== "insertText" || !e.data || !ta.matches?.("#editor, #maker-code, #class-code, .snip-code")) return;
+  const at = ta.selectionStart;
+  // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다.
+  if (/^[\u2018\u2019\u201c\u201d]$/.test(e.data)) {
+    e.preventDefault();
+    typeAt(ta, /[\u2018\u2019]/.test(e.data) ? "'" : '"', at, ta.selectionEnd);
+  // 맥과 아이폰의 한글 자판은 역슬래시 자리에 ₩를 넣는다. ₩n, ₩t는 \n, \t로 바꾼다.
+  } else if (/^[nt]$/.test(e.data) && /[₩￦]$/.test(ta.value.slice(0, at))) {
+    e.preventDefault();
+    typeAt(ta, "\\" + e.data, at - 1, ta.selectionEnd);
+  }
+});
+
 function bindEditor(ta, gutter) {
   // 글자는 투명하게 두고, 뒤에 깔린 색칠된 글자를 보여 준다
   const wrap = document.createElement("div");
@@ -1054,18 +1070,6 @@ function bindEditor(ta, gutter) {
   wrap.append(hl, ta);
   if (COARSE) ta.closest(".editor").after(symbolBar(ta));
   ta.addEventListener("input", () => syncGutter(ta, gutter));
-  // 휴대폰 자판은 따옴표를 둥글게(“ ”) 바꿔 넣는다. 직접 친 따옴표는 파이썬이 읽는 곧은 따옴표로 넣는다.
-  ta.addEventListener("beforeinput", (e) => {
-    // 맥과 아이폰의 한글 자판은 역슬래시 자리에 ₩를 넣는다. ₩n, ₩t는 \n, \t로 바꾼다.
-    if (e.inputType === "insertText" && /^[nt]$/.test(e.data || "") && /[₩￦]$/.test(ta.value.slice(0, ta.selectionStart))) {
-      e.preventDefault();
-      typeAt(ta, "\\" + e.data, ta.selectionStart - 1, ta.selectionEnd);
-      return;
-    }
-    if (e.inputType !== "insertText" || !/^[\u2018\u2019\u201c\u201d]$/.test(e.data || "")) return;
-    e.preventDefault();
-    typeAt(ta, /[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd);
-  });
   ta.addEventListener("scroll", () => { gutter.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; });
   ta.addEventListener("keydown", (e) => {
     if (e.isComposing) return; // 한글을 조합하는 중
