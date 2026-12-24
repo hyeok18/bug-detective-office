@@ -4,7 +4,7 @@
 // vendor/ 안의 파일을 바꾸면 VENDOR 이름을 올려야 새 파일이 전달된다.
 const VENDOR = "bdo-vendor-1";
 // index.html의 ?v= 숫자와 같아야 한다. 숫자가 바뀌면 저장해 둔 것을 통째로 새로 받아서, 옛 판 파일이 새 판에 섞이지 않는다.
-const SITE = "bdo-site-17";
+const SITE = "bdo-site-18";
 const FIRST = ["./", "style.css", "quack.js", "glossary.js", "highlight.js", "app.js", "cctv.js", "predict.js", "exam.js", "team.js", "concepts.js", "class-extract.js",
   "class.js", "extras.js", "worker.js", "engine/detective.py", "assets/brown.webp", "assets/brown-small.png",
   "data/programs.json", "data/engine.json", "data/quizzes.json"];

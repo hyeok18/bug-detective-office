@@ -290,6 +290,24 @@ class Files(unittest.TestCase):
         self.assertIn("짝이 되는", body("x = 1\nelse:\n    pass"))
         self.assertNotIn("혹시", d.check_fix("def f():\n    retrn 1", "")["explain"]["body"], "사건에서는 답이 되므로 알려 주지 않는다")
 
+    def test_flow_question(self):
+        def ask(src, line):
+            q = d.flow_question(src, [], None, line)
+            self.assertEqual([o["text"] for o in q["options"] if o["correct"]], [q["answer"]])
+            self.assertEqual(len({o["text"] for o in q["options"]}), len(q["options"]))
+            return q["line"], q["answer"], q["flow"]
+        self.assertEqual(ask("n = 0\nwhile n < 3:\n    n = n + 1\n", 2),
+                         (2, "3", "`n`: 0 → 1 → 2 → 3. `3 < 3` 조건은 거짓이라서 여기서 반복이 끝나요."))
+        # 안쪽 첫 줄도 반복문이면 바깥 반복의 횟수를 부풀려 세지 않는다
+        self.assertEqual(ask("for i in range(3):\n    for j in range(i + 1):\n        print(i, j)\n", 1), (1, "2", "`i`: 0 → 1 → 2. 모두 3번 돌아요."))
+        self.assertEqual(ask("count = 0\ndef add():\n    global count\n    count = count + 1\nadd()\nadd()\n", 3), (4, "2", "`count`: 0 → 1 → 2"))
+        cls = "class Box:\n    def __init__(self):\n        self.n = 0\n    def put(self, k):\n        self.n = self.n + k\na = Box()\na.put(2)\na.put(3)\n"
+        self.assertEqual(ask(cls, 5), (5, "5", "`self.n`: 0 → 2 → 5"))
+        # 오른쪽에서 부른 함수가 끝나기 전의 값을 적지 않는다
+        self.assertEqual(ask("def f(n):\n    return n + 1\nx = 5\nx = f(x)\n", 4), (4, "6", "`x`: 5 → 6"))
+        for src in ("print(1)\n", "n = 0\nwhile n < 9999:\n    n = n + 1\n", "print('", "x = int(input())\n"):
+            self.assertEqual(d.flow_question(src, ["3"]), {"ok": False})
+
     def test_notebook_last_value(self):
         def code(src):
             r = d.try_snippet(src, [], echo=True)

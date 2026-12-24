@@ -2448,7 +2448,166 @@ def line_question(src, inputs=None, files=None, rng=None):
 
 
 # ---------------------------------------------------------------------------
-# 10. 브라우저(JavaScript)와 주고받는 입구
+# 10. "값 따라가 보기" 질문 만들기: 고친 코드에서 조건이나 변수의 값이 어떻게 흐르는지
+# ---------------------------------------------------------------------------
+
+FLOW_LIMIT = 2000
+
+
+def _flow_text(values):
+    """0 → 1 → 2. 너무 길면 가운데를 줄인다."""
+    if len(values) > 8:
+        values = values[:5] + ["…"] + values[-2:]
+    return " → ".join(values)
+
+
+def _near_values(values, raw):
+    """마지막 값 대신 고를 법한 틀린 값: 바로 앞의 값, 한 번 더 간 값, 하나 차이 나는 값."""
+    out = [values[-2]] if len(values) > 1 else []
+    if type(raw[-1]) in (int, float):
+        step = raw[-1] - raw[-2] if len(raw) > 1 and type(raw[-2]) in (int, float) else 0
+        out += [_show(round(raw[-1] + d, 6)) for d in (step, 1, -1)]
+    elif type(raw[-1]) is bool:
+        out.append(_show(not raw[-1]))
+    return out + values[-3::-1]
+
+
+def flow_question(src, inputs=None, files=None, line=None):
+    """정상 코드의 한 줄을 골라 값의 흐름을 묻는다. line은 방금 고친 줄. 만들 수 없으면 {"ok": False}."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return {"ok": False}
+    by_line, first_in_loop = {}, {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt):
+            by_line.setdefault(node.lineno, node)
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.body[0].lineno > node.lineno:
+            first_in_loop[node.body[0].lineno] = node
+    seen = {}         # (줄 번호, 무엇) → [(어느 함수·객체의 값인지, 글, 값)]
+    before = {}       # (줄 번호, 무엇) → 처음 실행하기 직전의 값
+    waiting = []      # 아직 실행이 안 끝난 대입: (줄 번호, 왼쪽, frame)
+    count, came_from, turn, loops = [0], [None], {}, {n.lineno for n in first_in_loop.values()}
+
+    def note(key, owner, text, value):
+        seen.setdefault(key, []).append((owner, text, value))
+
+    def settle(frame):
+        """실행이 끝난 대입의 새 값을 적는다. 오른쪽에서 부른 함수 안이면 아직 끝난 게 아니다."""
+        inside, f = set(), frame and frame.f_back
+        while f:
+            inside.add(f)
+            f = f.f_back
+        for item in list(waiting):
+            lineno, target, where = item
+            if where in inside:
+                continue
+            waiting.remove(item)
+            got = _peek(target, where)
+            if got:
+                own = isinstance(target, ast.Name) and target.id in where.f_code.co_varnames
+                owner = _peek(target.value, where)[1] if isinstance(target, ast.Attribute) else where if own else "바깥"
+                note((lineno, ast.unparse(target)), owner, _show(got[1]), got[1])
+
+    def watch(frame, _printed):
+        count[0] += 1
+        name = frame.f_code.co_name
+        if count[0] > FLOW_LIMIT or name.startswith("<") and name != "<module>" or name != "<module>" and not frame.f_code.co_flags & 1:
+            return
+        settle(frame)
+        for at in loops:      # for가 같은 자리에서 다시 시작하면(이중 반복) 다른 반복으로 센다
+            if frame.f_lineno < at:
+                turn[at, frame] = turn.get((at, frame), 0) + 1
+        loop = first_in_loop.get(frame.f_lineno)
+        prev, came_from[0] = came_from[0], (frame, frame.f_lineno)
+        if loop and prev == (frame, loop.lineno):      # 안쪽 첫 줄도 반복문이면 여러 번 지나가므로, 막 들어온 때만 센다
+            got = _peek(ast.Name(id=loop.target.id, ctx=ast.Load(), lineno=1, col_offset=0), frame)
+            if got:
+                note((loop.lineno, loop.target.id), (frame, turn.get((loop.lineno, frame), 0)), _show(got[1]), got[1])
+        node = by_line.get(frame.f_lineno)
+        if isinstance(node, (ast.While, ast.If)):
+            got = _peek(node.test, frame)
+            if got:
+                parts = {ast.unparse(n): n for n in ast.walk(node.test) if isinstance(n, (ast.Name, ast.Attribute))}
+                now = {k: _peek(n, frame) for k, n in parts.items()}
+                note((node.lineno, "?"), frame, got[0], (bool(got[1]), {k: v[1] for k, v in now.items() if v}))
+        elif isinstance(node, (ast.Assign, ast.AugAssign)) and node.lineno == node.end_lineno:
+            target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+            if not isinstance(target, (ast.Name, ast.Attribute)) or isinstance(node.value, ast.Constant) and isinstance(node, ast.Assign) \
+                    or any(isinstance(n, ast.comprehension) or isinstance(n, ast.Name) and n.id in ("input", "open") for n in ast.walk(node.value)):
+                return
+            target = ast.parse(ast.unparse(target), mode="eval").body
+            key = (node.lineno, ast.unparse(target))
+            if key not in before:
+                got = _peek(target, frame)
+                before[key] = (_show(got[1]), got[1]) if got else None
+            waiting.append((node.lineno, target, frame))
+
+    r = run_code(src, inputs, files, watch)
+    if not r["ok"] or count[0] > FLOW_LIMIT:
+        return {"ok": False}
+    settle(None)
+    lines = _lines(src)
+    fixed = lines[line - 1] if line and 0 < line <= len(lines) else ""
+    found = []        # (점수, 질문)
+
+    def offer(lineno, weight, ask, answer, wrong, flow, names):
+        wrong = [w for w in dict.fromkeys(wrong) if w != answer][:2]
+        if not wrong or any("객체" in t or "파일" in t or t.startswith("<") or len(t) > 60 for t in [answer] + wrong):
+            return
+        near = 100 if lineno == line else 30 if any(re.search(r"(?<!\w)%s(?!\w)" % re.escape(n), fixed) for n in names) else 0
+        found.append((near + weight - abs(lineno - (line or 1)) / 10,
+                      {"line": lineno, "text": lines[lineno - 1].strip(), "ask": ask, "answer": answer, "wrong": wrong, "flow": flow}))
+
+    for (lineno, what), rows in seen.items():
+        node = by_line[lineno]
+        first = [x for x in rows if (x[0] == rows[0][0] if isinstance(node, ast.For) else x[0] is rows[0][0])]
+        many = len(first) < len(rows)      # 객체, 함수 호출, 반복이 여럿이면 처음 것만 묻는다
+        if isinstance(node, ast.While):
+            end = next((i for i, x in enumerate(first) if not x[2][0]), None)
+            if not end:
+                continue
+            turns = first[:end + 1]
+            for name in turns[0][2][1]:
+                raw = [t[2][1].get(name) for t in turns]
+                texts = [_show(v) for v in raw]
+                if len(set(texts)) > 1:
+                    offer(lineno, 45, "`%s` 조건이 %s거짓이 되어 반복이 끝날 때, `%s` 값은 무엇일까요?" % (ast.unparse(node.test), "처음 " if many else "", name),
+                          texts[-1], _near_values(texts, raw),
+                          "`%s`: %s. `%s` 조건은 거짓이라서 여기서 반복이 끝나요." % (name, _flow_text(texts), turns[-1][1]), [name])
+        elif isinstance(node, ast.If):
+            filled, (value, names) = rows[0][1], rows[0][2]
+            if names:
+                offer(lineno, 15, "이 조건을 처음 확인할 때 참일까요, 거짓일까요?", "참" if value else "거짓", ["거짓" if value else "참"],
+                      "값을 넣어 보면 `%s`이고, %s이에요." % (filled, "참" if value else "거짓"), list(names))
+        elif isinstance(node, ast.For):
+            texts = [x[1] for x in first]
+            raw = [x[2] for x in first] if ast.unparse(node.iter).startswith("range(") else texts
+            if len(texts) > 1:
+                offer(lineno, 30, "이 반복%s `%s`에 마지막으로 들어가는 값은 무엇일까요?" % ("이 처음 돌 때" if many else "에서", what), texts[-1], _near_values(texts, raw),
+                      "`%s`: %s. 모두 %d번 돌아요." % (what, _flow_text(texts), len(texts)), [what])
+        else:
+            rows = rows[:1] if many else rows
+            start = before.get((lineno, what))
+            texts = ([start[0]] if start else []) + [x[1] for x in rows]
+            raw = ([start[1]] if start else []) + [x[2] for x in rows]
+            if type(raw[-1]) is float and len(texts[-1]) > 8:
+                continue          # 22.49134948096886 같은 값은 눈으로 계산할 수 없다
+            others = [_show(v) for k, v in getattr(rows[0][0], "__dict__", {}).items() if not what.endswith("." + k)]
+            when = "처음 " if many else "마지막으로 " if len(rows) > 1 else ""
+            offer(lineno, 40 if "." in what else 35 if len(rows) > 1 else 10,
+                  "이 줄을 %s실행한 뒤 `%s`에 든 값은 무엇일까요?" % (when, what), texts[-1], _near_values(texts, raw) + others,
+                  "`%s`: %s" % (what, _flow_text(texts if start else ["(아직 없음)"] + texts)), [what])
+    if not found:
+        return {"ok": False}
+    q = max(found, key=lambda x: x[0])[1]
+    options = [{"text": t, "correct": t == q["answer"]} for t in [q["answer"]] + q.pop("wrong")]
+    random.Random(src + str(line)).shuffle(options)
+    return {"ok": True, "options": options, **q}
+
+
+# ---------------------------------------------------------------------------
+# 11. 브라우저(JavaScript)와 주고받는 입구
 # ---------------------------------------------------------------------------
 
 def api(request_json):
@@ -2470,6 +2629,8 @@ def api(request_json):
         res = trace_code(req["code"], req.get("inputs"), req.get("files"))
     elif action == "without":
         res = line_question(req["code"], req.get("inputs"), req.get("files"))
+    elif action == "flow":
+        res = flow_question(req["code"], req.get("inputs"), req.get("files"), req.get("line"))
     elif action == "kinds":
         res = KINDS
     elif action == "errors":
