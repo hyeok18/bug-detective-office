@@ -77,6 +77,22 @@ test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   assert.match(await page.textContent("#solved-panel h3"), /브라운과 함께/);
 });
 
+test("덜 고친 코드에는 어디까지 맞았는지 말해 준다", async (page) => {
+  await start(page, "receipt", "paren");
+  const got = await page.evaluate(() => {
+    const c = { ...state.cur.c, kind: "paren", code: "a = 1\nprint(a\nprint(2)\n", culprits: [2], expected: "1\n2\n", actual: "", error: { type: "SyntaxError", message: "'(' was never closed", line: 2 } };
+    const ok = (output) => ({ ok: true, output }), bad = (type, message, line) => ({ ok: false, output: "", error: { type, message, line } });
+    return [
+      fixAdvice(c, c.code, bad("SyntaxError", c.error.message, 2)),
+      fixAdvice(c, "a = 2\nprint(a\nprint(2)", bad("SyntaxError", c.error.message, 2)),
+      fixAdvice(c, "a = 1\nprint(b)\nprint(2)", bad("NameError", "b", 2)),
+      fixAdvice(c, "a = 1\nprint(a, )\nprint( 2)", ok("1 \n2\n")),
+      fixAdvice(c, "a = 1\nprint(a + 1)\nprint(2)", ok("2\n2\n")),
+    ];
+  });
+  [/바뀐 곳이 없어요/, /1번째 줄<\/b>을 바꾸셨는데/, /다른 것으로 바뀌었어요/, /띄어쓰기나 줄 바꿈/, /1번째 줄<\/b>부터 달라요/].forEach((re, i) => assert.match(got[i], re));
+});
+
 test("새로고침해도 고치던 코드가 남는다", async (page) => {
   await start(page, "coins", "division");
   await page.click("#btn-run");
