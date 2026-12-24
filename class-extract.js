@@ -356,9 +356,10 @@ async function readPptx(file, onStep) {
     onStep?.(`${i + 1} / ${order.length}장`);
     const d = await xml(order[i]);
     if (!d) continue;
+    const once = (n) => !n.closest("Fallback"); // 수식이 든 글상자는 옛 형식으로 한 번 더 적혀 있다
     const lines = [];
     let title = "", block = 0;
-    for (const body of byTag(d, "txBody")) {
+    for (const body of byTag(d, "txBody").filter(once)) {
       const ps = byTag(body, "p").flatMap(pptxParagraph);
       const holder = body.parentNode, ph = holder.localName === "sp" ? byTag(holder, "ph")[0] : null;
       if (!title && /title/i.test(ph?.getAttribute("type") || "")) title = ps.map((l) => l.text).join(" ").trim();
@@ -366,7 +367,7 @@ async function readPptx(file, onStep) {
       block++;
     }
     const rel = await rels(order[i]);
-    const images = (await Promise.all(byTag(d, "blip").map((b) => picture(rel.get(b.getAttribute("r:embed")))))).filter(Boolean);
+    const images = (await Promise.all(byTag(d, "blip").filter(once).map((b) => picture(rel.get(b.getAttribute("r:embed")))))).filter(Boolean);
     pages.push({ n: i + 1, title: title || lines.find((l) => l.text)?.text || "", lines, images });
   }
   return { pages };
