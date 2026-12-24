@@ -447,7 +447,8 @@ const MUTE_KEY = "bug-detective-office-muted";
 let muted = localStorage.getItem(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
-  b.textContent = muted ? "🔇 소리 꺼짐" : "🔊 소리 켜짐";
+  b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
+  b.setAttribute("aria-label", muted ? "꽥 소리 꺼짐" : "꽥 소리 켜짐");
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
 }
@@ -516,6 +517,9 @@ async function backupLoad(file) {
       if (!mine.stats[k] || (v.attempts || 0) > (mine.stats[k].attempts || 0)) mine.stats[k] = v;
     }
     for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
+    for (const [k, v] of Object.entries(d.solved || {})) mine.solved[k] = Math.max(mine.solved[k] || 0, v);
+    mine.quiz ||= {};
+    for (const [k, v] of Object.entries(d.quiz || {})) if (!mine.quiz[k] || v.ok > mine.quiz[k].ok) mine.quiz[k] = v;
     if (Array.isArray(d.history) && d.history.length > mine.history.length) mine.history = d.history;
     // 주차별 공부: 없는 주차는 그대로 넣고, 있는 주차는 없는 코드만 더한다.
     mine.weeks ||= [];
@@ -546,3 +550,22 @@ document.addEventListener("click", (e) => {
 $("#backup-file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) backupLoad(f); e.target.value = ""; });
 // 브라우저가 저장 공간이 부족할 때 기록을 먼저 지우지 않도록 부탁해 둔다 (지원하는 브라우저만).
 try { navigator.storage?.persist?.(); } catch { /* 무시 */ }
+
+// ------------------------------------------------------------------
+// 5. 휴대폰 메뉴 여닫기
+// ------------------------------------------------------------------
+function setMenu(open) {
+  document.body.classList.toggle("menu-open", open);
+  $("#menu-btn").setAttribute("aria-expanded", String(open));
+  $("#menu-btn").textContent = open ? "닫기" : "메뉴";
+}
+$("#menu-btn").addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+$(".menu").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+
+// ------------------------------------------------------------------
+// 6. 한 번 열어 본 뒤에는 인터넷이 끊겨도 쓸 수 있게 (sw.js)
+// ------------------------------------------------------------------
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { /* 없어도 사이트는 그대로 된다 */ }));
+}
