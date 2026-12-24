@@ -197,6 +197,22 @@ test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
   await page.waitForFunction(() => !state.cur.solved && state.cur.opts.week === 3);
 });
 
+test("수업 자료: 고치던 코드는 다른 자료를 더 넣어도 남고, 저장할 때 확인한다", async (page) => {
+  await page.click('.menu [data-nav="class"]');
+  const add = (name, code) => page.setInputFiles("#class-file", { name, mimeType: "text/x-python", buffer: Buffer.from(code) });
+  await add("3주차.py", 'name = input("이름: ")\nif name == "지용":\n    print("반가워", name)\nelse:\n    print("누구세요", name)\n');
+  await page.click(".snip summary code");
+  await page.fill("[data-snip-inputs]", "지용");
+  await page.fill("[data-snip-code]", 'name = input("이름: ")\nif name == "지용":\n    print("안녕", name)\n');
+  await add("4주차.py", "for i in range(3):\n    print(i)\n");
+  await page.waitForSelector('[data-file="1"]');
+  assert.equal(await page.locator('[data-snip="0-0"]').getAttribute("open"), "");
+  assert.match(await page.inputValue('[data-snip-code="0-0"]'), /안녕/);
+  await page.click('[data-action="class-save"]');
+  await page.waitForFunction(() => weeks().length === 2);
+  assert.deepEqual(await page.evaluate(() => { const s = findWeek(3).snippets[0]; return [s.inputs, /안녕/.test(s.code)]; }), [["지용"], true]);
+});
+
 test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그대로 찾는다", async (page, ctx) => {
   const programs = JSON.parse(fs.readFileSync(path.join(ROOT, "data/programs.json"), "utf8"));
   const h = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");

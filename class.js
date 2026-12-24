@@ -13,7 +13,8 @@ const klass = { files: [], busy: false, run: null };
 // ------------------------------------------------------------------
 async function addMaterials(fileList) {
   const files = Array.from(fileList);
-  if (!files.length || klass.busy) return;
+  if (!files.length) return;
+  if (klass.busy) { toast("앞에 넣은 자료를 아직 읽고 있어요. 다 읽으면 다시 넣어 주세요."); return; }
   klass.busy = true;
   const msg = (t) => { $("#class-msg").innerHTML = t; };
   const bad = [];
@@ -97,8 +98,8 @@ function reviewSnippet(m, s, fi, si) {
       <span class="snip-state">${s.ok ? "돌아가요" : "손봐야 해요"}</span> <span class="muted">${esc(where)}</span> <code>${esc(first)}</code></summary>
     ${s.photo ? `<img class="snip-photo" src="${s.photo}" alt="이 코드를 읽은 사진"><p class="note">사진에서 읽은 코드예요. <b>i와 1, s와 5, O와 0</b>은 헷갈려 읽을 때가 있으니 사진과 한 번 비교해 주세요.</p>` : ""}
     ${s.ok ? "" : `<p class="warn"><b>${esc(s.explain?.title || "실행이 안 돼요")}</b> ${glossHTML(esc(s.explain?.body || ""))} ${s.error?.line ? `(${s.error.line}번째 줄 근처)` : ""}<br>자료와 비교해서 고치면 쓸 수 있어요. 안 고치면 이 코드만 빼고 저장돼요.</p>`}
-    <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="찾은 코드">${esc(s.ok ? s.code : s.raw)}</textarea>
-    ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc((s.inputs || []).join("\n"))}</textarea>` : ""}
+    <textarea class="snip-code" data-snip-code="${id}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="찾은 코드">${esc(s.draft?.code ?? (s.ok ? s.code : s.raw))}</textarea>
+    ${/\binput\s*\(/.test(s.raw) ? `<label class="label">예시 입력 (한 줄에 하나씩)</label><textarea class="small-area" data-snip-inputs="${id}" spellcheck="false">${esc(s.draft?.inputs ?? (s.inputs || []).join("\n"))}</textarea>` : ""}
     <button class="btn small" data-action="class-recheck" data-id="${id}">다시 확인</button>
   </details>`;
 }
@@ -108,6 +109,7 @@ async function recheck(id) {
   const s = snipAt(id);
   s.raw = $(`[data-snip-code="${id}"]`).value.trimEnd() + "\n";
   const given = $(`[data-snip-inputs="${id}"]`)?.value.split("\n").map((l) => l.trim()).filter(Boolean) || [];
+  s.draft = null;
   await trySnippet(s, []);
   if (given.length) { // 직접 적은 입력이 있으면 그걸로 한 번 더 본다
     const r = await engine.call({ action: "build", code: s.raw, inputs: given }, 30000).catch(() => null);
@@ -134,13 +136,10 @@ function conceptsIn(m) {
 // '다시 확인'을 안 누르고 저장해도 고친 코드는 확인하고 나서 저장한다.
 // 고친 코드가 안 돌아가면 저장을 멈추고 그 코드를 보여 준다.
 async function recheckEdited() {
-  const edited = $$("[data-snip-code]").filter((t) => {
-    const s = snipAt(t.dataset.snipCode);
-    return t.value.trim() !== (s.ok ? s.code : s.raw).trim();
-  }).map((t) => [t.dataset.snipCode, t.value]);
   let ok = true;
-  for (const [id, code] of edited) {
-    $(`[data-snip-code="${id}"]`).value = code; // 앞 코드를 확인하며 화면을 다시 그렸으므로 되돌려 놓는다
+  for (const t of $$("[data-snip-code]")) {
+    const id = t.dataset.snipCode;
+    if (!snipAt(id).draft) continue;
     await recheck(id);
     if (!snipAt(id).ok) ok = false;
   }
@@ -336,6 +335,13 @@ document.addEventListener("click", (e) => {
     store.data.weeks = weeks().filter((x) => x !== w); store.save(); location.hash = "class";
   }
 });
+// 다음 자료를 읽는 동안 목록이 다시 그려져도, 고치던 글과 펼쳐 둔 코드는 그대로 둔다
+$("#class-review-list").addEventListener("input", (e) => {
+  const { snipCode, snipInputs } = e.target.dataset;
+  if (snipCode) (snipAt(snipCode).draft ||= {}).code = e.target.value;
+  else if (snipInputs) (snipAt(snipInputs).draft ||= {}).inputs = e.target.value;
+});
+$("#class-review-list").addEventListener("toggle", (e) => { if (e.target.dataset.snip && e.target.isConnected) snipAt(e.target.dataset.snip).open = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   const d = e.target.dataset;
   if (e.target.id === "class-file") { const fs = Array.from(e.target.files); e.target.value = ""; addMaterials(fs); }
