@@ -203,13 +203,13 @@ def run_code(src, inputs=None, files=None, watch=None, live=False):
     return result
 
 
-def _syntax_repair(src, line, msg):
+def _syntax_repair(src, line, msg, hint=None):
     """문법 에러가 난 줄을 한 군데만 고쳐 보고, 그 줄이 읽히면 무엇을 고치면 되는지 돌려준다.
 
     답을 알려 주는 셈이라 사건에서는 쓰지 않는다 (explain_error의 spell).
     """
     lines = src.splitlines()
-    if not line or line > len(lines) or not re.match(r"invalid syntax|expected '(:|else|except)|':' expected", msg):
+    if not line or line > len(lines) or not re.match(r"invalid syntax|expected '(:|\(|else|except)|':' expected", msg):
         return None
     text = lines[line - 1]
     quoted = [m.span() for m in re.finditer(r"'[^']*'|\"[^\"]*\"|#.*", text)]
@@ -264,6 +264,21 @@ def _syntax_repair(src, line, msg):
     for m in re.finditer(r"(['\"])\s+(?=['\"\d\[])", text):
         if works(text[:m.end(1)] + ": " + text[m.end():]):
             return "딕셔너리의 키와 값 사이에 콜론(:)이 빠졌어요."
+    if re.match(r"\s*def\b[^(]*$", text):
+        return "함수를 만들 때는 이름 뒤에 괄호 ( )가 있어야 해요. (예: def add(a, b):)"
+    if hint:
+        return None                                     # 여기부터는 짐작이라, 이미 알아본 모양이 있으면 그 말을 믿는다
+    made = {*dir(builtins), *re.findall(r"(?:def|class)\s+(\w+)", src)}
+    m = re.search(r"([^\W\d]\w*)\s*(['\"].*?)\s*$", text)
+    if m and (m[1] in made or text[:m.start()].endswith(".")) and works(text[:m.end(1)] + "(" + m[2] + ")"):
+        return "함수를 부를 때는 괄호 ( )로 감싸야 해요. %s( ) 모양인지 보세요." % m[1]
+    for m in re.finditer(r"[^\w\s'\"#=+*/%<>,-]", text):  # 잘못 끼어든 기호 하나 (계산 기호는 값이 빠진 것일 때가 많다)
+        if not any(a <= m.start() < b for a, b in quoted) and works(text[:m.start()] + text[m.end():]):
+            return "%s 기호가 잘못 들어간 것 같아요. 지우고 다시 실행해 보세요." % m[0]
+    for a, b in zip(words, words[1:]):
+        if a[0] not in keyword.kwlist and b[0] not in keyword.kwlist and re.fullmatch(r"\s+", text[a.end():b.start()]) \
+                and works(text[:a.end()] + " + " + text[b.start():]):
+            return "%s, %s 사이에 기호(+, -, 쉼표 같은 것)가 빠졌어요." % (a[0], b[0])
     return None
 
 
@@ -279,7 +294,7 @@ def _syntax_error_info(e, src):
     hint = _line_hint(src, line) if msg == "invalid syntax" else None
     if hint:
         info["hint"] = hint
-    repair = _syntax_repair(src, line, msg)
+    repair = _syntax_repair(src, line, msg, hint)
     if repair:
         info["repair"] = repair
     return info

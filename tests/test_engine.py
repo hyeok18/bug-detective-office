@@ -279,8 +279,11 @@ class Files(unittest.TestCase):
                 ("improt math", "혹시 import의"), ("try:\n    x = 1\nexept ValueError:\n    pass", "혹시 except의"), ("if 1 adn 2:\n    pass", "혹시 and의"),
                 ("total = 1\niftotal > 0:\n    pass", "if 다음을 한 칸"), ("for iin range(3):\n    pass", "in 앞을 한 칸"), ("for i inrange(3):\n    pass", "in 다음을 한 칸"),
                 ("p rint(3)", "(print)"), ("answer  3", "answer 다음에 ="), ("guess  int('3')", "guess 다음에 ="), ("x = [1,, 2]", "두 번 적혀"),
-                (";x = 3", "줄 맨 앞에 ;"), ("a = [1]\nfor i in range(len(a):\n    pass", "2개인데"), ("if 1:\n    pass\nelif 2 >== 1:\n    pass", "두 번 적혀")]:
+                (";x = 3", "줄 맨 앞에 ;"), ("a = [1]\nfor i in range(len(a):\n    pass", "2개인데"), ("if 1:\n    pass\nelif 2 >== 1:\n    pass", "두 번 적혀"),
+                ("def add a, b:\n    pass", "이름 뒤에 괄호"), ("def hi(x):\n    pass\nhi\"가\"", "hi( )"),
+                ("for i in range(3)!:\n    pass", "! 기호가 잘못"), ("a = 1\nb = 2\nc = a  b", "a, b 사이에")]:
             self.assertIn(want, body(src), src)
+        self.assertIn("뒤에 값이", body("n = 1\nn = n +"))
         for src in ("for i in range(3)\n    pass", "print('가' 3)", "x = 3 $ 4", "a b c d"):
             self.assertNotIn("혹시", body(src), src)
         self.assertNotIn("짝이 되는", body("if 1:\n    pass\nelif 2 3 4:\n    pass"))
