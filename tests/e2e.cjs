@@ -199,6 +199,24 @@ test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그�
   }
 });
 
+test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
+  await page.waitForFunction(() => state.programs?.length);
+  const touched = await page.evaluate(async () => {
+    const codes = [...state.programs, ...(await (await fetch("data/quizzes.json")).json())].map((x) => x.code);
+    return codes.flatMap((c) => {
+      const lines = c.split("\n"), fixed = fixOcrNames(lines.map((t) => ({ text: fixOcrCode(mergeOcrText(fixOcrLine(t), t), t) })));
+      return lines.filter((t, i) => t.trimEnd() !== fixed[i].text.trimEnd());
+    });
+  });
+  assert.deepEqual(touched, []);
+  const code = 'names = ["지용", "유현"]\ncan_enter = 3 >= 2 and True\nfor n in names:\n    if can_enter:\n        print("이름:", n)';
+  const paper = await ctx.newPage();
+  await paper.setContent(`<pre style="font:18px monospace;padding:12px;display:inline-block">${code.replace(/>/g, "&gt;")}</pre>`);
+  const shot = (await paper.locator("pre").screenshot()).toString("base64");
+  const read = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" }))).snippets.map((s) => s.code), shot);
+  assert.equal(read.join("\n---\n").trimEnd(), code);
+});
+
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
   await page.click('.menu [data-nav="cases"]');
   await page.click('[data-nav="team"]');
@@ -315,7 +333,7 @@ test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, 
         await t.fn(page, ctx);
         assert.deepEqual(errors, []);
         console.log("통과  " + t.name);
-      } catch (e) { failed++; console.log("실패  " + t.name + "\n      " + String(e.message).split("\n").slice(0, 6).join("\n      ") + (errors.length ? "\n      화면 오류: " + errors.join(" | ") : "")); }
+      } catch (e) { failed++; console.log("실패  " + t.name + "\n      " + String(e.message).split("\n").slice(0, 16).join("\n      ") + (errors.length ? "\n      화면 오류: " + errors.join(" | ") : "")); }
       await ctx.close();
     }
   };

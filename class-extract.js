@@ -453,24 +453,117 @@ function ocrRows(data) {
     const words = l.words.filter((w) => w.text.trim()), text = l.text.replace(/\n/g, "").trim();
     if (!words.length || !text) return;
     const len = words.reduce((a, x) => a + [...x.text].reduce((n, c) => n + (HANGUL.test(c) ? 1.7 : 1), 0), 0);
-    rows.push({ x: words[0].bbox.x0, bodyX: words[1]?.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1, text, block: bi,
+    const syms = words.flatMap((w, wi) => (w.symbols || []).map((c) => ({ t: c.text, x0: c.bbox.x0, x1: c.bbox.x1, word: wi })));
+    rows.push({ syms, x: words[0].bbox.x0, bodyX: words[1]?.bbox.x0, y0: l.bbox.y0, y1: l.bbox.y1, text, block: bi,
       unit: words.reduce((a, x) => a + x.bbox.x1 - x.bbox.x0, 0) / len });
   })));
   return rows;
 }
 const QUOTED = /"[^"]*"|'[^']*'/g;
 const isKorean = (t) => /[가-힣]/.test(t) && !/[ㄱ-ㅎㅏ-ㅣ『「]/.test(t);
+const PY_WORDS = /^(?:False|None|True|and|as|assert|async|await|break|case|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|match|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/;
+
+// 따옴표 한 쌍: 한글은 한국어로 읽은 쪽에서, 그 뒤의 기호와 빈칸(": ", "(km)", "\n")은 영어로 읽은 쪽에서 가져온다.
+function mergeQuoted(e, k) {
+  const q = e[0], unit = e.match(/^.(cm|km|kg|ml|mm|BMI|GB|MB) /);
+  const inner = unit ? k.slice(1, -1).replace(/^\S+ /, unit[1] + " ") : k.slice(1, -1), end = inner.search(/[^가-힣]*$/), body = inner.slice(0, end), tail = inner.slice(end), mine = e.slice(1, -1);
+  if (!body || !isKorean(body) || /^(?:\\[nt]|%|[-*=]{3,}|[A-FOXafnorwxy])$/.test(mine)) return e;
+  if (inner.match(/[가-힣]/g).length < (inner.match(/[가-힣A-Za-z0-9]/g).length) * 0.3) return e; // 영어 글을 한글로 잘못 읽은 것
+  const first = tail.trim()[0];
+  let at = first ? mine.length : -1;
+  for (let left = tail.split(first).length - 1; left > 0 && at > 0; left--) at = mine.lastIndexOf(first, at - 1); // 같은 기호가 여럿이면 순서를 맞춘다
+  if (at >= 0) return q + body + (/\s/.test(tail[0]) && /\s/.test(mine[at - 1] || "") ? " " : "") + mine.slice(at).replace(/([!.]) $/, "$1").replace(/\\\|$/, "\\n") + q;
+  const own = mine.match(/(?:\\n|[:!?,.]\s?)$/);
+  if (own) return q + body + own[0] + q;
+  return isKorean(inner) ? q + (/\s$/.test(mine) ? inner : inner.trimEnd()) + q : e;
+}
+
 // 영어로 읽은 줄에, 한국어로 읽은 줄의 한글 부분을 끼워 넣는다.
-function mergeOcrText(eng, kor) {
+function mergeOcrText(eng, kor, es, ks) {
   if (!kor) return eng;
   const k = cleanText(kor);
   const ek = eng.indexOf("#"), kk = k.indexOf("#");
-  if (ek >= 0 && kk >= 0 && isKorean(k.slice(kk))) return mergeOcrText(eng.slice(0, ek), k.slice(0, kk)) + k.slice(kk);
+  if (ek >= 0 && kk >= 0 && isKorean(k.slice(kk))) return mergeOcrText(eng.slice(0, ek), k.slice(0, kk), es, ks) + k.slice(kk);
   const parts = k.match(QUOTED) || [], mine = eng.match(QUOTED) || [];
-  if (mine.length && mine.length === parts.length) { let i = 0; return eng.replace(QUOTED, (q) => { const o = parts[i++]; return isKorean(o) ? o : q; }); }
+  if (mine.length && mine.length === parts.length && !((eng.match(/"/g) || []).length % 2)) {
+    let i = 0;
+    return eng.replace(QUOTED, (q, at) => {
+      const o = parts[i++];
+      return /open\([^)]*$/.test(eng.slice(0, at)) && /^.[rwab+]{1,3}.$/.test(q) ? q : mergeQuoted(q, o); // 파일 여는 방식 "w"를 "바"로 읽는다
+    });
+  }
+  // 영어 쪽이 따옴표를 놓쳤고, 한국어 쪽은 따옴표와 기호만으로 끝나면 그 뒤를 통째로 한국어 쪽으로 쓴다
+  if (parts.length && parts.every(isKorean)) {
+    const from = k.indexOf(parts[0]), rest = k.slice(from), opener = k.slice(0, from).trim().slice(-1);
+    const quote = eng.search(/["']/);
+    const cut = /[[({]/.test(opener) && eng[quote - 1] !== opener ? eng.indexOf(opener) + 1 : quote;
+    if (cut > 0 && /^[\s,:)\]}]*$/.test(rest.replace(QUOTED, ""))) return eng.slice(0, cut) + rest.replace(/"\s+,/g, '",').replace(/"\s+(?=[)\]}])/g, '"');
+  }
+  // 따옴표 개수가 다르면, 사진에서 같은 자리에 있는 글자끼리 맞춘다
+  if (mine.length && !((eng.match(/"/g) || []).length % 2)) {
+    const marks = (es || []).filter((c) => c.t === '"');
+    if (marks.length === mine.length * 2 && marks.length === (eng.match(/"/g) || []).length) {
+      let i = 0;
+      return eng.replace(QUOTED, (q) => {
+        const from = marks[i].x1, to = marks[i + 1].x0; i += 2;
+        const inside = (ks || []).filter((c) => (c.x0 + c.x1) / 2 > from && (c.x0 + c.x1) / 2 < to);
+        const t = inside.map((c, n) => (n && c.word !== inside[n - 1].word && c.x0 - inside[n - 1].x1 > (c.x1 - c.x0) * 0.4 ? " " : "") + c.t).join("").replace(/^["'\s]+|["'\s]+$/g, "");
+        return isKorean(t) && (t.match(/[가-힣]/g).length >= t.length / 3) ? mergeQuoted(q, `"${t}"`) : q;
+      });
+    }
+  }
   // 설명 글: 한글이 절반 넘으면 한국어로 읽은 쪽을 쓴다
   if (lineKind(eng) !== "code" && (k.match(/[가-힣]/g) || []).length >= k.replace(/\s/g, "").length / 2) return k;
   return eng;
+}
+
+// 따옴표와 설명(#) 바깥, 곧 진짜 코드 부분만 고친다.
+function fixOcrCode(line, kor = "") {
+  let first = true;
+  line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
+  line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
+  const count = (c) => line.split(c).length - 1;
+  if (count("(") > count(")")) line = line.replace(/(\w)\(\[(?=\w+\]?$)/, "$1[");
+  if (count("[") > count("]")) line = line.replace(/11\)/, "1])").replace(/(\d)1(?=, \[)/, "$1]");
+  if (count("[") === count("]") + 1 && /^\s*\w+ = \[.*["\d]$/.test(line)) line += "]";
+  return line.replace(/("[^"]*"|'[^']*'|#.*$)|[^"'#]+/g, (part, kept) => {
+    if (kept) { first = false; return part; }
+    let s = part;
+    if (first) {
+      s = s.replace(/^(\s*)(if|while|elif)([a-z])(?=\s*[%<>=!])/, "$1$2 $3").replace(/^(\s*[A-Za-z_]\w*) - (?=[[{(]|$)/, "$1 = ");
+      // 조건에 = 하나만 보이면, 한국어로 읽은 쪽의 기호로 확인한다
+      const op = /^\s*(?:if|elif|while)\b[^=<>!]*\s=\s/.test(s) && kor.match(/[<>=!]=/);
+      if (op) s = s.replace(/\s=\s/, ` ${op[0]} `);
+    }
+    s = s.replace(/%\s*s(?=\d)/g, "% ").replace(/(\w)\s?%\s?(?=\w)/g, "$1 % ");
+    // coinl00 → coin100, coinlO → coin10
+    s = s.replace(/\b([A-Za-z_]{2,}?)[lI](?=[\dOo]{1,3}\b)([\dOo]+)/g, (m, a, n) => (/\d|O/.test(n) ? a + "1" + n.replace(/[Oo]/g, "0") : m));
+    // 숫자 바로 뒤의 l: 한국어 쪽이 읽은 숫자로 확인한다
+    s = s.replace(/\b(\d+)[lI](?=(\s*[,):\]]))/g, (m, n, next) => (kor.includes(n + "1" + next.trim()) ? n + "1" : n));
+    s = s.replace(/\[[lI]\]/g, "[1]").replace(/^(\s*)(?:xX|Xx)(?= =)/, "$1x").replace(/\[[oO]\]/g, "[0]").replace(/-\+/g, "+")
+      .replace(/\b(\w+) x (?=(\w+))/g, (m, a, b) => (PY_WORDS.test(a) || PY_WORDS.test(b) ? m : a + " * "));
+    s = s.replace(/(\w)\s?(==|!=|>=|<=|\+=|-=|\+)\s?(?=[\w"'([-])/g, "$1 $2 ").replace(/^(\s*[A-Za-z_][\w.]*) ?= ?(?=\w)/, "$1 = ");
+    s = s.replace(/\bdef[\s_]+init[\s_]*\(/, "def __init__(").replace(/\b([A-Za-z_]\w*) \(/g, (m, n) => (PY_WORDS.test(n) ? m : n + "("));
+    // 밑줄은 자주 사라진다. 이름 두 개가 나란히 오는 파이썬 코드는 없으므로 밑줄로 잇는다
+    if (/[=(:),]/.test(s) || /^\s*global /.test(s)) s = s.replace(/((?:^|\b(?:global|if|elif|while|and|or|not|return)|[=(,])\s*)is ([a-z]\w*)/g, "$1is_$2").replace(/\bdef is (?=[a-z])/, "def is_");
+    if (/[=(),:]/.test(s)) s = s.replace(/\b([a-z]\w*) (?=([a-z]\w*))/g, (m, a, b) => (PY_WORDS.test(a) || PY_WORDS.test(b) ? m : `${a}_`));
+    return s;
+  });
+}
+
+// 여러 줄을 함께 보고 고친다: 앞에서 만든 이름과 어긋나게 읽힌 이름
+function fixOcrNames(rows) {
+  const code = rows.map((l) => l.text).join("\n"), names = new Set(code.match(/\b[a-z]\w*_\w+\b/g) || []);
+  const numbered = [...new Set([...code.matchAll(/^\s*([a-z])l = /gm)].map((m) => m[1]))]; // s1을 sl로 읽는다
+  return rows.map((l) => {
+    const text = l.text.replace(/("[^"]*"|'[^']*'|#.*$)|[^"'#]+/g, (part, kept) => {
+      if (kept) return part;
+      for (const n of names) part = part.replaceAll(new RegExp(`\\b${n.replace(/_/g, " ")}\\b`, "g"), n);
+      for (const c of numbered) part = part.replace(new RegExp(`\\b${c}l\\b`, "g"), c + "1");
+      return part;
+    });
+    return { ...l, text };
+  });
 }
 
 async function ocrLines(source) {
@@ -481,8 +574,8 @@ async function ocrLines(source) {
   const units = rows.map((r) => r.unit).sort((a, b) => a - b), mid = units[units.length >> 1];
   if (mid && (mid < 13 || mid > 30)) { cv = await prepareImage(source, 19 / mid); rows = await read(cv); }
   const krows = ocrRows((await kor.recognize(cv, {}, { blocks: true })).data);
-  return rows.map((l) => {
+  return fixOcrNames(rows.map((l) => {
     const m = (l.y0 + l.y1) / 2, k = krows.find((r) => r.y0 < m && r.y1 > m);
-    return { ...l, text: mergeOcrText(fixOcrLine(l.text), k?.text).trim() };
-  });
+    return { ...l, text: fixOcrCode(mergeOcrText(fixOcrLine(l.text), k?.text, l.syms, k?.syms), k?.text).trim() };
+  }));
 }
