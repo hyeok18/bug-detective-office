@@ -207,6 +207,15 @@ test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
   await page.click('[data-action="class-save"]');
   await page.waitForSelector("#wk-run");
   assert.match(await page.textContent("#class-week h2"), /3주차/);
+  await page.click('[data-action="class-guess"]');
+  await page.fill("#class-answer", "합계 10");
+  await page.click('[data-action="class-guess-check"]');
+  await page.waitForFunction(() => /1번째 줄/.test(document.querySelector("#class-out").textContent));
+  assert.ok(!/합계 15/.test(await page.textContent("#class-out")), "틀렸을 때 정답을 바로 보여 주지 않는다");
+  await page.fill("#class-answer", "합계 15");
+  await page.click('[data-action="class-guess-check"]');
+  await page.waitForFunction(() => /맞았어요/.test(document.querySelector("#class-out").textContent));
+  assert.ok(!(await page.isVisible("#class-guess")));
   await page.click('[data-action="class-run"]');
   await page.waitForFunction(() => /합계 15/.test(document.querySelector("#class-out").textContent));
   await page.click('[data-action="class-cctv"]');

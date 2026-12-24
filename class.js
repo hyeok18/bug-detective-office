@@ -264,7 +264,11 @@ function renderWeek(w) {
       <div class="editor"><pre class="gutter" id="class-gutter"></pre><textarea id="class-code" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="실행할 코드"></textarea></div>
       <div id="class-in-wrap"><label class="label" for="class-in">입력할 값 (input()이 물어볼 때마다 위에서부터 하나씩)</label><textarea id="class-in" class="small-area" spellcheck="false"></textarea></div>
       <div class="editor-actions"><button class="btn primary" data-action="class-run">▶ 실행해 보기</button>
+        <button class="btn" data-action="class-guess">결과 먼저 맞혀 보기</button>
         <button class="btn" data-action="class-cctv">CCTV로 한 줄씩 보기</button></div>
+      <div id="class-guess" class="hidden"><label class="label" for="class-answer">실행하기 전에, 화면에 나올 결과를 적어 보세요</label>
+        <textarea id="class-answer" class="small-area pr-answer" rows="4" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="한 줄씩 그대로 적어요"></textarea>
+        <button class="btn small" data-action="class-guess-check">답 맞춰 보기</button></div>
       <div id="class-out" aria-live="polite"></div>
     </section>
     <section class="wk">${head("이번 주 사건 풀기", w.solved.length >= GOAL_CASES)}
@@ -287,18 +291,31 @@ function loadRunner(s, i = null) {
   $("#class-in").value = (s.inputs || []).join("\n");
   $("#class-in-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(s.code));
   $("#class-out").innerHTML = "";
+  $("#class-guess").classList.add("hidden");
+  $("[data-action=class-guess]").classList.toggle("hidden", /\binput\s*\(/.test(s.code)); // 입력한 글자까지 섞여 나와서 맞히기 어렵다
   $$("[data-action=class-load]").forEach((b) => b.classList.toggle("primary", Number(b.dataset.i) === i));
 }
-async function runRunner() {
+// guess가 있으면 실행 결과를 바로 보여 주지 않고, 적은 답과 먼저 견준다
+async function runRunner(guess = null) {
   const code = $("#class-code").value, out = $("#class-out"), w = klass.week;
+  if (guess === null) $("#class-guess").classList.add("hidden");
   const inputs = $("#class-in").value.split("\n"); while (inputs.length && !inputs[inputs.length - 1].trim()) inputs.pop();
   $("#class-in-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(code));
   out.innerHTML = '<p class="muted">실행하는 중…</p>';
   try {
     const r = await engine.call({ action: "run", code, inputs });
-    out.innerHTML = r.ok && !r.output
+    if (guess !== null && r.ok && r.output) {
+      const want = tidy(r.output);
+      if (guess !== want) {
+        out.innerHTML = `<p class="warn">${whyWrong(want, guess, { code }, false)}</p><p class="muted">고쳐서 다시 맞춰 보거나, <b>▶ 실행해 보기</b>로 정답을 봐요.</p>`;
+        return;
+      }
+      $("#class-guess").classList.add("hidden");
+    }
+    const praise = guess !== null && r.ok && r.output ? "<p><b>맞았어요!</b> 실행하지 않고도 결과를 읽어 냈어요.</p>" : "";
+    out.innerHTML = praise + (r.ok && !r.output
       ? '<p class="muted">에러 없이 잘 끝났어요. 화면에 보여 주라는 말(print)이 없어서 나온 글자는 없어요.</p>'
-      : sceneHTML(r, r.output, r.explain);
+      : sceneHTML(r, r.output, r.explain));
   } catch (e) { out.innerHTML = `<p class="warn">${whyStopped(e, "실행이 끝나지 않아서 멈췄어요. 끝나지 않는 반복이 있는지 봐요.")}</p>`; return; }
   const now = findWeek(w.week); // 실행하는 동안 다른 탭의 기록을 받아 왔을 수 있다
   if (now && klass.run !== null && !now.ran.includes(klass.run)) { now.ran.push(klass.run); store.save(); $(`[data-action=class-load][data-i="${klass.run}"]`)?.append(" ✓"); }
@@ -350,6 +367,15 @@ document.addEventListener("click", (e) => {
   else if (a === "class-try") { const c = CONCEPTS.find((x) => x.id === t.dataset.concept); loadRunner({ code: c.example, inputs: c.inputs }); $("#wk-run").scrollIntoView({ behavior: SMOOTH }); runRunner(); }
   else if (a === "class-load") loadRunner(w.snippets[Number(t.dataset.i)], Number(t.dataset.i));
   else if (a === "class-run") runRunner();
+  else if (a === "class-guess") {
+    $("#class-out").innerHTML = $("#class-answer").value = "";
+    $("#class-guess").classList.remove("hidden");
+    $("#class-answer").focus();
+  } else if (a === "class-guess-check") {
+    const guess = tidy(straight($("#class-answer").value));
+    if (guess) runRunner(guess);
+    else $("#class-out").innerHTML = '<p class="warn">나올 것 같은 결과를 먼저 적어 주세요. 틀려도 괜찮아요.</p>';
+  }
   else if (a === "class-cctv") openCctv({ code: $("#class-code").value, inputs: $("#class-in").value.split("\n"), title: `${w.week}주차 코드` });
   else if (a === "class-read") { w.read = true; store.save(); renderWeek(w); $("#wk-run").scrollIntoView({ behavior: SMOOTH }); }
   else if (a === "class-case") weekCase(w);
