@@ -1830,7 +1830,8 @@ def _show(value, depth=0):
         text = "{" + ", ".join(_show(k, depth + 1) + ": " + _show(v, depth + 1) for k, v in list(value.items())[:12]) \
             + (", …" if len(value) > 12 else "") + "}"
     elif isinstance(value, io.IOBase):
-        text = "열린 파일" if not value.closed else "닫힌 파일"
+        how = {"r": "읽기용으로 ", "w": "쓰기용으로 ", "a": "이어 쓰기용으로 "}.get(str(getattr(value, "mode", ""))[:1], "")
+        text = "닫힌 파일" if value.closed else how + "연 파일"
     elif hasattr(value, "__dict__") and depth < 2:
         text = type(value).__name__ + " 객체(" + ", ".join(
             k + "=" + _show(v, depth + 1) for k, v in list(vars(value).items())[:6]) + ")"
@@ -1861,11 +1862,17 @@ def _is_safe(node):
     return True
 
 
+def _names_at(frame):
+    """이 장면에서 보이는 이름들. 함수 안에서 아직 안 만든 이름은, 바깥에 같은 이름이 있어도 안 보인다."""
+    own = set(frame.f_code.co_varnames) - set(frame.f_locals)
+    return {**{k: v for k, v in frame.f_globals.items() if k not in own}, **frame.f_locals}
+
+
 def _peek(node, frame):
     """(값을 넣은 식, 결과). 계산할 수 없으면 None."""
     if not _is_safe(node):
         return None
-    env = {**frame.f_globals, **frame.f_locals}
+    env = _names_at(frame)
     try:
         value = eval(compile(ast.Expression(node), "<cctv>", "eval"), {"__builtins__": builtins.__dict__}, env)
 
@@ -1986,13 +1993,40 @@ def _narrate(node, frame):
     return "이 줄을 실행해요."
 
 
-def _tell_result(steps, meta, output):
+def _why_broke(node, frame):
+    """에러가 난 줄: 거기 쓰인 이름에 지금 무엇이 들어 있는지, 없는 이름은 무엇인지."""
+    env, seen = _names_at(frame), []
+    head = [n for n in ast.iter_child_nodes(node) if not isinstance(n, (ast.stmt, ast.ExceptHandler))]
+    for part in head:
+        for n in ast.walk(part):
+            if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Load) and not isinstance(node, ast.AugAssign):
+                continue
+            if n.id not in env and not hasattr(builtins, n.id):
+                inside = n.id in frame.f_code.co_varnames and n.id in frame.f_globals
+                return "이 줄을 하려는데 `%s`%s" % (n.id, " 값이 함수 안에는 아직 없어요. 바깥에 있는 것과는 다른 변수로 봐요."
+                                              if inside else " 이름이 아직 없어요.")
+            shown = _visible({n.id: env[n.id]}) if n.id in env else {}
+            seen += [p for p in shown.items() if p not in seen]
+    tell = ", ".join("`%s`에 `%s`" % p for p in seen[:4])
+    return "이 줄을 하려는데 에러가 나요." + (" 지금 " + tell + " 값이 들어 있어요." if tell else "")
+
+
+def _tell_result(steps, meta, output, error=None):
     """뒷장면을 보고 나서야 알 수 있는 것을 설명에 채운다: 이번에 꺼낸 값, 화면에 나온 글, 불려 간 함수."""
+    last = max((i for i, st in enumerate(steps[:len(meta)]) if error and st["line"] == error["line"]), default=None)
     for i, (node, frame) in enumerate(meta):
         step = steps[i]
+        if i == last and node:
+            step["say"] = _why_broke(node, frame)
+            continue
         after = i + 1
         while after < len(meta) and meta[after][1] is not frame:
             after += 1                                 # 같은 함수 안에서 다음에 실행한 장면
+        if isinstance(node, ast.ExceptHandler) and node.body[0].lineno > node.lineno and (after < len(meta) or error):
+            caught = after < len(meta) and not isinstance(meta[after][0], ast.ExceptHandler)
+            step["say"] = "에러를 잡았어요! 멈추지 않고 이 except의 안쪽 줄을 실행해요." if caught else \
+                "이 except는 다른 종류의 에러를 잡는 줄이라, 지금 난 에러는 못 잡아요."
+            continue
         later = steps[after] if after < len(meta) else steps[-1] if steps[-1].get("end") and not step["fn"] else None
         broke = bool(later and later.get("end") and later["line"])          # 이 줄에서 에러로 멈췄다
         if broke:
@@ -2101,7 +2135,7 @@ def trace_code(src, inputs=None, files=None):
                       "say": "여기서 에러가 나서 멈췄어요." if r["error"] else
                       "장면이 너무 많아서 중간은 건너뛰었어요. 이건 다 끝난 뒤의 모습이에요." if state["full"] else
                       "모든 줄을 실행했어요. 끝!"})
-    _tell_result(steps, meta, out)
+    _tell_result(steps, meta, out, None if state["full"] or r["error"] and r["error"]["type"] == "TooLong" else r["error"])
     return {"ok": r["ok"], "steps": steps, "output": out, "error": r["error"],
             "explain": explain_error(r["error"]), "cut": state["full"] and not r["ok"]}
 

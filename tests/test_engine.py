@@ -242,6 +242,15 @@ class Files(unittest.TestCase):
         self.assertNotIn("저장돼요", got[6])
         got = says("try:\n    a = 1 / 0\nexcept ZeroDivisionError:\n    print('no')\n")
         self.assertIn("except를 보러 가요", got[1])
+        self.assertIn("에러를 잡았어요", got[2])
+        got = says("try:\n    a = 1 / 0\nexcept ValueError:\n    print('no')\n")
+        self.assertIn("못 잡아요", got[2])
+        # 에러가 난 줄: 그때 들어 있던 값과 없는 이름을 짚어 준다
+        self.assertIn("`a`에 `'2'`", says("a = input()\nprint(a + 1)\n", ["2"])[1])
+        self.assertIn("`totl` 이름이 아직 없어요", says("total = 1\nprint(totl)\n")[1])
+        got = says("n = 0\ndef up():\n    n = n + 1\nup()\n")
+        self.assertIn("함수 안에는 아직 없어요", got[-2])
+        self.assertIn("쓰기용으로 연 파일", says("f = open('b.txt', 'w')\nf.read()\n")[1])
 
 
 if __name__ == "__main__":
