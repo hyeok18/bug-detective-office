@@ -154,6 +154,11 @@ test("틀렸던 사건과 틀린 문제만 다시 푼다", async (page) => {
   await page.click('[data-pr="next"]');
   await page.click('[data-topic="missed"]');
   assert.equal(await page.evaluate(() => predict.cur.code), code);
+  // 기록을 지우면 다시 풀기 목록도 비워진다
+  page.on("dialog", (d) => d.accept());
+  await page.evaluate(() => { store.data.again = [{ key: "battery", kind: "colon", why: "헛다리 1번" }]; location.hash = "journal"; });
+  await page.click('[data-action="reset-journal"]');
+  assert.equal(await page.evaluate(() => store.data.again.length), 0);
 });
 
 test("단서 세 번이면 정답, 도움받은 기록", async (page) => {

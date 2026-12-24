@@ -92,7 +92,7 @@ function runCommand(raw) {
   if (findErrors(q).length) { location.hash = "dictionary"; return; }
   $("#dict-search").value = "";
   $("#cmd-in").value = q;
-  msg.textContent = `"${q}"는 못 찾았어요. 1부터 ${items.length}까지 번호를 치거나, 에러 메시지를 그대로 붙여 넣어 보세요.`;
+  msg.textContent = `"${q}"에 맞는 메뉴나 에러를 못 찾았어요. 1부터 ${items.length}까지 번호를 치거나, 에러 메시지를 그대로 붙여 넣어 보세요.`;
 }
 $("#cmd").addEventListener("submit", (e) => { e.preventDefault(); runCommand($("#cmd-in").value); });
 // 홈에서는 그냥 번호를 쳐도 명령 줄로 들어간다 (Enter를 눌러야 움직인다)

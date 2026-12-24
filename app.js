@@ -1313,7 +1313,7 @@ document.addEventListener("click", (e) => {
   else if (a === "play-made") { if (state.makerLast) startCase(state.makerLast); }
   else if (a === "select-link") t.select();
   else if (a === "copy-link") { const inp = $(".share input"); inp.select(); (navigator.clipboard?.writeText(inp.value) || Promise.reject()).then(() => (t.textContent = "복사했어요!"), () => toast("링크를 길게 눌러 직접 복사해 주세요.")); }
-  else if (a === "reset-journal") { if (confirm("수사 일지, 에러 사전, 결과 맞히기 기록을 모두 지울까요? 되돌릴 수 없어요.")) { store.data.stats = {}; store.data.errorsMet = {}; store.data.history = []; store.data.solved = {}; store.data.quiz = {}; delete store.data.daily; store.save(); renderJournal(); } }
+  else if (a === "reset-journal") { if (confirm("수사 일지, 에러 사전, 결과 맞히기 기록을 모두 지울까요? 되돌릴 수 없어요.")) { store.data.stats = {}; store.data.errorsMet = {}; store.data.history = []; store.data.solved = {}; store.data.quiz = {}; store.data.again = []; store.data.exams = []; delete store.data.daily; store.save(); renderJournal(); } }
 });
 
 document.addEventListener("keydown", (e) => {
