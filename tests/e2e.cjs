@@ -233,11 +233,11 @@ test("수업 자료: 예시 자료로 해 보고, 진짜 자료를 넣으면 예
   await page.waitForFunction(() => state.cur?.opts.week === 1);
   await solveCurrent(page);
   await page.evaluate(() => (location.hash = "class"));
-  await page.setInputFiles("#class-file", { name: "1주차_출력.py", mimeType: "text/x-python", buffer: Buffer.from("for i in range(3):\n    print('안녕', i)\n") });
+  await page.setInputFiles("#class-file", { name: "출력.py", mimeType: "text/x-python", buffer: Buffer.from("for i in range(3):\n    print('안녕', i)\n") });
   await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
   await page.click('[data-action="class-save"]');
   await page.waitForSelector("#wk-run");
-  assert.deepEqual(await page.evaluate(() => store.data.weeks.map((w) => [w.week, w.files, w.snippets.length])), [[1, ["1주차_출력.py"], 1]]);
+  assert.deepEqual(await page.evaluate(() => store.data.weeks.map((w) => [w.week, w.files, w.snippets.length])), [[1, ["출력.py"], 1]]);
 });
 test("수업 자료: 코랩 파일에서 코랩에서만 되는 줄은 빼고 읽는다", async (page) => {
   await page.click('.menu [data-nav="class"]');

@@ -106,7 +106,7 @@ function joinWrapped(lines) {
     const prev = out[out.length - 1], bone = prev ? skeleton(prev.text) : "";
     if (prev && !/"""|'''/.test(prev.text) && l.text.trim()) {
       const open = /["']/.test(bone.replace(/""/g, "")), level = bracketDepth(bone) === 0;
-            // 콜론이 나오기 전에 꺾인 줄 (with open(...) as / f:), 계산 기호로 시작하는 줄. 다음 줄이 혼자서도 코드면 꺾인 게 아니다.
+      // 콜론이 나오기 전에 꺾인 줄 (with open(...) as / f:), 계산 기호로 시작하는 줄. 다음 줄이 혼자서도 코드면 꺾인 게 아니다.
       const next = l.text.trim(), alone = lineKind(next) === "code";
       const hanging = level && (/[+\-*/%]$|\b(and|or|not)$/.test(bone) || !alone && /=$|\b(in|as)$/.test(bone));
       const cut = level && !alone && (/^(if|elif|while|for|with|def|class)\b[^:]*$/.test(bone) && /:$/.test(skeleton(next)) || lineKind(prev.text) === "code" && /^([+*/%]|(and|or|in|else)\b)\s*[\w("']/.test(next));

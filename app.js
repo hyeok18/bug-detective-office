@@ -130,7 +130,7 @@ const store = {
     for (const k of ["stats", "errorsMet", "quiz"]) for (const x in d[k]) if (!good(d[k][x])) delete d[k][x];
     for (const x in d.stats) for (const n of ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]) d.stats[x][n] = Number(d.stats[x][n]) || 0;
     for (const k of ["myPrograms", "history", "exams", "weeks"]) if (d[k] !== undefined) d[k] = Array.isArray(d[k]) ? d[k].filter(good) : [];
-    d.weeks = d.weeks?.filter((w) => [w.snippets, w.concepts, w.files, w.solved].every(Array.isArray));
+    d.weeks = d.weeks?.filter((w) => [w.snippets, w.concepts, w.files, w.solved, w.ran].every(Array.isArray));
     if (d.team && !Array.isArray(d.team.done)) delete d.team;
     this.data.stats ||= {}; this.data.errorsMet ||= {}; this.data.myPrograms ||= []; this.data.history ||= [];
     this.data.solved ||= {}; // 기본 사건 코드 id → 해결한 횟수

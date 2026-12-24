@@ -1792,7 +1792,7 @@ def _echo_last(code, inputs, output):
     except (SyntaxError, IndexError):
         return None
     lines = code.split("\n")
-    if not isinstance(last, ast.Expr) or last.lineno != last.end_lineno or last.col_offset:
+    if not isinstance(last, ast.Expr) or isinstance(last.value, ast.Constant) or last.lineno != last.end_lineno or last.col_offset:
         return None
     text = lines[last.lineno - 1].encode()
     if text[last.end_col_offset:].lstrip().startswith(b";"):
@@ -1801,6 +1801,8 @@ def _echo_last(code, inputs, output):
     r = run_code("\n".join(lines), inputs)
     if not r["ok"] or not r["output"].startswith(output) or r["output"][len(output):].strip() == "None":
         return None
+    if not _same_output(run_code("\n".join(lines), inputs)["output"], r["output"]):
+        return None       # 실행할 때마다 바뀌는 값은 정답으로 쓸 수 없다
     return "\n".join(lines), r["output"]
 
 

@@ -20,7 +20,7 @@ async function addMaterials(fileList) {
   const msg = (t) => { $("#class-msg").innerHTML = t; };
   const bad = [];
   let photoWeek = null; // 한꺼번에 넣은 사진은 같은 주차로 본다
-  let nextWeek = Math.max(0, ...weeks().map((w) => w.week), ...klass.files.map((f) => f.week)) + 1;
+  let nextWeek = Math.max(0, ...weeks().filter((w) => !isSample(w)).map((w) => w.week), ...klass.files.filter((f) => f.name !== SAMPLE_FILE).map((f) => f.week)) + 1;
   for (const file of files) {
     msg(`<b>${esc(file.name)}</b> 읽는 중…`);
     try {
