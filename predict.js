@@ -65,16 +65,26 @@ function whyWrong(want, got, q, saidError) {
   if (!!q.error !== saidError) return q.error ? "이 코드는 끝까지 못 가고 중간에 에러가 나요. 어느 줄일까요?" : "이 코드에서는 에러가 나지 않아요. 끝까지 실행돼요.";
   const w = want.split("\n"), g = got.split("\n");
   const d = w.findIndex((l, i) => l !== g[i]);
+  const bare = (s) => s.replace(/\s/g, ""), noQ = (s) => s.replace(/['"]/g, "");
+  if (w.length !== g.length && bare(want) === bare(got)) return "내용은 맞는데 <b>줄이 바뀌는 곳</b>이 달라요. " + (/\bend\s*=/.test(q.code) ? "print에 end=가 있으면 줄이 안 바뀌고, 그 글자가 대신 붙어요." : "print 한 번이 끝날 때마다 줄이 바뀌어요.");
   if (d < 0) return `맞는 줄 뒤에 ${g.length - w.length}줄이 더 있어요. 정말 거기까지 나올까요?`;
   const a = w[d], b = g[d];
-  const nth = `<b>${d + 1}번째 줄</b>`;
+  const nth = `결과의 <b>${d + 1}번째 줄</b>`;
   if (b === undefined) return `${nth}부터 빠졌어요. 전부 <b>${w.length}줄</b>이 나와요.`;
-  const bare = (s) => s.replace(/\s/g, ""), noQ = (s) => s.replace(/['"]/g, "");
   if (bare(a) === bare(b)) return `${nth}은 띄어쓰기만 달라요. print의 쉼표 자리는 한 칸 띄어져요.`;
   if (noQ(bare(a)) === noQ(bare(b))) return `${nth}은 <b>따옴표</b>만 달라요. 따옴표가 화면에도 나오는지 생각해 봐요.`;
   if (a.toLowerCase() === b.toLowerCase()) return `${nth}은 대문자·소문자가 달라요.`;
   if (a !== "" && b !== "" && !isNaN(a) && !isNaN(b) && Number(a) === Number(b)) return `${nth}은 값은 맞는데 <b>소수점 모양</b>이 달라요. 정수로 나올까요, 소수로 나올까요?`;
-  return `${nth}이 달라요. 그 줄이 실행될 때 변수에 어떤 값이 들어 있는지 따라가 봐요.`;
+  const noB = (s) => bare(noQ(s)).replace(/[[\](){},]/g, "");
+  if (noB(a) && noB(a) === noB(b)) return `${nth}은 값은 맞는데 <b>괄호나 쉼표</b>가 달라요. 리스트, 튜플, 딕셔너리는 괄호와 쉼표까지 그대로 나와요.`;
+  if (/^\d+(\s*[-+*/%]+\s*\d+)+$/.test(a) && b && !isNaN(b)) return `${nth}을 계산하셨네요. <b>따옴표 안에 든 글자</b>는 계산하지 않고 그대로 나와요.`;
+  const inCode = (t) => new RegExp(`(^|[^\\w가-힣'"])${t}\\s*=[^=]`, "m").test(q.code);
+  if (/^[A-Za-z_]\w*$/.test(b) && b !== a && inCode(b)) return `${nth}에 변수 이름을 그대로 적으셨어요. 따옴표 없이 쓴 이름은 <b>그 안에 든 값</b>으로 바뀌어 나와요.`;
+  if (/^[A-Za-z_]\w*$/.test(a) && inCode(a) && new RegExp(`['"]${a}['"]`).test(q.code)) return `${nth}은 <b>따옴표로 감싼 글자</b>예요. 변수와 이름이 같아도 글자 그대로 나와요.`;
+  if (/^(True|False)$/.test(a) && !/^(True|False)$/.test(b)) return `${nth}은 맞다·아니다를 나타내는 값이에요. 파이썬은 <b>True</b>나 <b>False</b>로 보여 줘요.`;
+  if (a === "None") return `${nth}이 달라요. 돌려주는 값이 없으면 파이썬이 무엇을 보여 줄지 생각해 봐요.`;
+  if (a !== "" && b !== "" && !isNaN(a) && !isNaN(b) && Math.abs(a - b) === 1 && /\b(for|while)\b/.test(q.code)) return `${nth}이 <b>1만큼</b> 달라요. 반복이 몇 번 도는지, 처음과 끝 숫자가 들어가는지 다시 세어 봐요.`;
+  return `${nth}이 달라요. 이 글자를 보여 주는 print를 찾아서, 그때 변수에 어떤 값이 들어 있는지 따라가 봐요.`;
 }
 
 function checkQuiz() {

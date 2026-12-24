@@ -144,6 +144,11 @@ test("결과 맞히기: 모든 문제의 정답이 정답으로, 가까운 오�
     $("#pr-answer").value = "'사과'\n{'apple': '사과', 'pear': '배'}"; checkQuiz(); return $("#pr-result").textContent;
   });
   assert.match(hint, /따옴표/);
+  const why = await page.evaluate(() => [
+    ["1 + 2\n3", "3\n3", 'print("1 + 2")\nprint(1 + 2)'], ["1\n2", "1 2", "print(1)\nprint(2)"], ["브라운", "name", 'name = "브라운"\nprint(name)'],
+    ["[1, 2]", "1 2", "print([1, 2])"], ["True", "참", "print(1 < 2)"], ["3", "4", "for i in range(4):\n    pass\nprint(i)"], ["7", "20", "print(7)"],
+  ].map(([w, g, code]) => whyWrong(w, g, { code }, false)));
+  [/계산하지 않고/, /줄이 바뀌는 곳/, /변수 이름/, /괄호나 쉼표/, /True/, /1만큼/, /print를 찾아서/].forEach((re, i) => assert.match(why[i], re));
   await page.click("#pr-give");
   await page.click("#pr-next");
 });
