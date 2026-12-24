@@ -60,9 +60,10 @@ function renderHome() {
   $("#home-new").classList.toggle("hidden", n > 0);
   $("#home-back").classList.toggle("hidden", !n);
   $("#home-status").classList.toggle("hidden", !n);
+  $('#home-new [data-action="first-case"]').textContent = continueLabel();
   if (!n || !state.programs.length) return;
   const next = state.course.find((c) => solvedIn(c) < CONCEPT_GOAL), rank = rankInfo(n);
-  $("#home-continue").textContent = next ? `이어서 수사하기: ${next}` : "이어서 수사하기";
+  $("#home-continue").textContent = continueLabel(next);
   $("#home-daily").textContent = store.data.daily === todayKey() ? "오늘의 사건 해결함" : "오늘의 사건";
   const pct = rank.to ? Math.round((n - rank.from) / (rank.to - rank.from) * 100) : 100;
   const caught = Object.values(store.data.stats).filter((s) => s.attempts).length;

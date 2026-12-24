@@ -203,6 +203,20 @@ test("새로고침해도 고치던 코드가 남는다", async (page) => {
   assert.equal(await page.inputValue("#editor"), "# 고치는 중");
 });
 
+test("풀다가 다른 화면에 갔다 와도 그 사건을 계속한다", async (page) => {
+  await start(page, "battery", "colon");
+  await page.click("#btn-run");
+  await page.click('.menu [data-nav="cases"]');
+  assert.match(await page.textContent("#cases-next"), /배터리 알림/);
+  await page.click("#cases-next");
+  await page.waitForSelector("#view-case.active");
+  assert.equal(await page.evaluate(() => state.cur.step), 3);
+  await page.evaluate(() => { location.hash = "home"; });
+  await page.reload();
+  await page.click('#home-new [data-action="first-case"]');
+  await page.waitForFunction(() => state.cur?.prog.id === "battery" && state.cur.step === 3);
+});
+
 test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
   await start(page, "average", "boundary");
   await page.click("#btn-run");

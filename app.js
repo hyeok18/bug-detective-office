@@ -163,9 +163,11 @@ const state = {
 // ------------------------------------------------------------------
 // 4. 화면 이동
 // ------------------------------------------------------------------
+const TITLES = { cases: "사건 받기", case: "수사 중", team: "합동 수사", predict: "결과 맞히기", class: "수업 자료로 공부", maker: "내 코드로 사건 만들기", journal: "수사 일지", dictionary: "에러 사전", hack: "해커 놀이터" };
 function show(view, arg) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
   $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === (view === "team" ? "cases" : view)));
+  document.title = (TITLES[view] ? TITLES[view] + " - " : "") + "탐정 도일남의 버그 사무소";
   window.scrollTo({ top: 0 });
   if (view !== "case") document.body.classList.remove("practice");
   emit("view", { view });
@@ -357,6 +359,15 @@ function saveSession() {
     }));
   } catch { /* 저장이 안 되면 이어 하기만 안 될 뿐이다 */ }
 }
+// 풀다가 다른 화면으로 간 사건. 메뉴를 눌렀다고 풀던 것을 잃지 않게 한다.
+function pendingCase() {
+  if (state.cur) return state.cur.solved || state.cur.practice || state.cur.opts.team ? null : state.cur;
+  try { const s = JSON.parse(sessionStorage.getItem(SESSION_KEY)); return s?.c?.culprits && !s.opts?.team ? s : null; } catch { return null; }
+}
+const continueLabel = (next) => {
+  const left = pendingCase();
+  return left ? `풀던 사건 계속: ${left.prog.title}` : !totalSolved() ? "첫 사건 맡기" : next ? `이어서 수사하기: ${next}` : "이어서 수사하기";
+};
 function resumeCase() {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch { /* 없음 */ }
@@ -873,6 +884,7 @@ function giveClue() {
 const againList = () => store.data.again.map((a) => ({ ...a, prog: state.programs.concat(store.data.myPrograms).find((p) => programKey(p) === a.key) })).filter((a) => a.prog && state.kinds[a.kind]);
 function renderPrograms() {
   const next = state.course.find((c) => solvedIn(c) < CONCEPT_GOAL);
+  $("#cases-next").textContent = continueLabel(next);
   // 틀렸던 사건만 모아 다시 풀기. 어떤 실수였는지는 답이 되므로 적지 않는다.
   const again = againList();
   $("#again-list").innerHTML = !again.length ? "" : `<details class="stage again"><summary><h3 aria-level="2">틀렸던 사건 다시 풀기</h3><span class="prog">${again.length}건</span></summary>
@@ -924,6 +936,7 @@ const SUSPICIOUS = [
 function checkPaste() {
   const code = $("#maker-code").value;
   const found = SUSPICIOUS.filter((s) => { s.re.lastIndex = 0; return s.re.test(code); });
+  $("#maker-inputs-wrap").classList.toggle("hidden", !/\binput\s*\(/.test(code)); // input()이 있는 코드에만 물어본다
   const w = $("#maker-warn");
   if (!found.length) { w.classList.add("hidden"); return; }
   w.classList.remove("hidden");
@@ -1004,6 +1017,7 @@ function openShared(b64) {
     $("#maker-title").value = d.t || "친구가 보낸 사건 파일";
     setEditor($("#maker-code"), d.c || "");
     $("#maker-inputs").value = (d.i || []).join("\n");
+    checkPaste();
     history.replaceState(null, "", location.pathname + "#maker");
     makeCases();
   } catch {
@@ -1249,7 +1263,8 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (a === "first-case") {
-    if (store.data.firstDone) startCase(nextProgram());
+    if (pendingCase()) { if (state.cur) location.hash = "case"; else resumeCase(); }
+    else if (store.data.firstDone) startCase(nextProgram());
     else startCase(state.programs.find((p) => p.id === "receipt") || state.programs[0], { kind: "paren", tutorial: true });
   }
   else if (a === "random-case") randomCase(false);

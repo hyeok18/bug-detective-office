@@ -110,7 +110,8 @@
       <h2 aria-level="1">사건 받기</h2>
       <p class="sub">위에서부터 차례로 풀면 배우는 순서와 같아요. 개념마다 두 개씩 풀면 다음으로 넘어가고, 같은 코드도 풀 때마다 다른 곳이 고장 나 있어요.</p>
       <div class="concept-actions">
-        <button class="btn primary" data-action="random-case">아무 사건이나 받기</button>
+        <button class="btn primary" data-action="first-case" id="cases-next">첫 사건 맡기</button>
+        <button class="btn" data-action="random-case">아무 사건이나 받기</button>
         <button class="btn" data-action="weak-case">약점 사건 받기</button>
         <button class="btn" data-nav="team">여럿이 합동 수사</button>
       </div>
@@ -232,7 +233,7 @@
       <div id="class-home">
         <h2 aria-level="1">수업 자료로 공부</h2>
         <p class="sub">교수님 자료를 넣으면 그 안의 코드와 개념을 찾아서 <b>주차별 공부</b>를 만들어요.
-          개념 보기 → 수업 코드 실행 → 사건 풀기 → 지난주 복습 순서예요.</p>
+          개념을 보고, 수업 코드를 실행하고, 사건을 푼 다음, 지난주 것을 복습해요.</p>
         <div class="class-start">
         <div class="dropzone" id="class-dropzone">
           <button class="btn primary" data-action="class-pick">자료 넣기</button>
@@ -273,8 +274,10 @@
             <textarea id="maker-code" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="여기에 파이썬 코드를 붙여 넣으세요"></textarea>
           </div>
           <div id="maker-warn" class="warn hidden"></div>
-          <label class="label" for="maker-inputs">예시 입력 (input()이 있을 때만, 한 줄에 하나씩)</label>
-          <textarea id="maker-inputs" class="small-area" spellcheck="false" placeholder="예:&#10;3&#10;5"></textarea>
+          <div id="maker-inputs-wrap" class="hidden">
+            <label class="label" for="maker-inputs">input()에 넣을 값 (한 줄에 하나씩)</label>
+            <textarea id="maker-inputs" class="small-area" spellcheck="false" placeholder="예:&#10;3&#10;5"></textarea>
+          </div>
           <p class="note">만든 사건은 이 브라우저에 쌓여요. 다른 기기로 옮기려면 <a href="#journal" data-nav="journal">수사 일지</a>에서 백업 파일을 저장하세요.</p>
           <div class="maker-actions">
             <button class="btn primary" data-action="make-cases">사건 만들기</button>
