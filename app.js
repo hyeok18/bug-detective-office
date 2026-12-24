@@ -642,7 +642,9 @@ async function checkFix() {
     (res.solved || cur.practice ? "" : '<button class="btn small" data-action="cctv-edit">내가 고친 코드를 CCTV로 보기</button>');
   if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
   emit("fix-fail");
-  if (COARSE) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "center" });
+  const filled = (t) => t.replace(/[ \t\r]+$/gm, "").replace(/\n+/g, "\n").trim();
+  const same = filled(code) === filled(cur.c.code); // 고친 데가 없으면 편집기에 머문다
+  if (COARSE && !same) $("#scene-panel").scrollIntoView({ behavior: SMOOTH, block: "center" });
   say(fixAdvice(cur.c, code, res.run));
 }
 
