@@ -443,7 +443,8 @@ function currentMarks() {
 }
 
 function firstDiff(a, b) {
-  const al = a.split("\n"), bl = b.split("\n");
+  // 줄 끝의 빈칸과, 실행할 때마다 바뀌는 메모리 주소는 다른 것으로 치지 않는다 (채점과 같은 기준)
+  const [al, bl] = [a, b].map((t) => t.replace(/ at 0x[0-9a-f]+/gi, "").split("\n").map((l) => l.trimEnd()));
   for (let i = 0; i < Math.max(al.length, bl.length); i++) if (al[i] !== bl[i]) return i;
   return -1;
 }
@@ -605,7 +606,7 @@ async function checkFix() {
   }
   if (cur.solved) return; // 버튼을 두 번 눌렀을 때
   if (!cur.practice) recordError(res.run, res.explain);
-  $("#scene").innerHTML = sceneHTML(res.run, cur.c.expected, res.explain) +
+  $("#scene").innerHTML = sceneHTML(res.run, res.solved ? res.run.output : cur.c.expected, res.explain) +
     (res.solved || cur.practice ? "" : '<button class="btn small" data-action="cctv-edit">내가 고친 코드를 CCTV로 보기</button>');
   if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
   emit("fix-fail");

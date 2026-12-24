@@ -172,6 +172,11 @@ class ClassCode(unittest.TestCase):
             self.assertTrue(d.check_fix(src, built["expected"])["solved"], src)
             del keep
 
+    def test_invisible_spaces_do_not_fail_a_fix(self):
+        self.assertTrue(d.check_fix("print('가 ')\nprint('나', end='')\n", "가\n나\n")["solved"])
+        self.assertFalse(d.check_fix("print(' 가')\nprint('나')\n", "가\n나\n")["solved"])
+        self.assertFalse(d.check_fix("print('가')\nprint()\nprint('나')\n", "가\n나\n")["solved"])
+
     def test_clock_is_given_back(self):
         import datetime
         import time

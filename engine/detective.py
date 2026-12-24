@@ -108,8 +108,14 @@ def _same_every_time(src, namespace):
 
 
 def _same_output(a, b):
-    """<__main__.Dog object at 0x7f…>의 주소는 실행할 때마다 달라서 비교하지 않는다."""
-    return re.sub(r" at 0x[0-9a-fA-F]+", "", a) == re.sub(r" at 0x[0-9a-fA-F]+", "", b)
+    """눈으로 봐서 같은 결과인지. 줄 끝의 빈칸과 맨 끝의 빈 줄은 보이지 않으니 따지지 않는다.
+
+    <__main__.Dog object at 0x7f…>의 주소도 실행할 때마다 달라서 비교하지 않는다.
+    """
+    def seen(text):
+        text = re.sub(r" at 0x[0-9a-fA-F]+", "", text)
+        return "\n".join(line.rstrip() for line in text.split("\n")).rstrip("\n")
+    return seen(a) == seen(b)
 
 
 def run_code(src, inputs=None, files=None, watch=None, live=False):
