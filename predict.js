@@ -60,16 +60,16 @@ const straight = (s) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d
 
 const isRight = (q, text, saidError) => tidy(straight(text)) === tidy(q.output) && saidError === !!q.error;
 
-// 어디가 다른지 한 가지만 짚어 준다.
-function whyWrong(want, got, q, saidError) {
-  if (!!q.error !== saidError) return q.error ? "이 코드는 끝까지 못 가고 중간에 에러가 나요. 어느 줄일까요?" : "이 코드에서는 에러가 나지 않아요. 끝까지 실행돼요.";
+// 어디가 다른지 한 가지만 짚어 준다. known이면 정답을 이미 보여 준 뒤라, 까닭을 모를 때는 빈 글을 돌려준다.
+function whyWrong(want, got, q, saidError, known = false) {
+  if (!!q.error !== saidError) return q.error ? "이 코드는 끝까지 못 가고 중간에 에러가 나요." + (known ? "" : " 어느 줄일까요?") : "이 코드에서는 에러가 나지 않아요. 끝까지 실행돼요.";
   const w = want.split("\n"), g = got.split("\n");
   const d = w.findIndex((l, i) => l !== g[i]);
   const bare = (s) => s.replace(/\s/g, ""), noQ = (s) => s.replace(/['"]/g, "");
   if (w.length !== g.length && bare(want) === bare(got)) return "내용은 맞는데 <b>줄이 바뀌는 곳</b>이 달라요. " + (/\bend\s*=/.test(q.code) ? "print에 end=가 있으면 줄이 안 바뀌고, 그 글자가 대신 붙어요." : "print 한 번이 끝날 때마다 줄이 바뀌어요.");
   if (d < 0) return `맞는 줄 뒤에 ${g.length - w.length}줄이 더 있어요. 정말 거기까지 나올까요?`;
   const a = w[d], b = g[d];
-  const nth = `결과의 <b>${d + 1}번째 줄</b>`;
+  const nth = `결과의 <b>${["첫", "두", "세", "네", "다섯"][d] || d + 1} 번째 줄</b>`.replace(/(\d) 번째/, "$1번째");
   if (b === undefined) return `${nth}부터 빠졌어요. 전부 <b>${w.length}줄</b>이 나와요.`;
   if (bare(a) === bare(b)) return `${nth}은 띄어쓰기만 달라요. print의 쉼표 자리는 한 칸 띄어져요.`;
   if (noQ(bare(a)) === noQ(bare(b))) return `${nth}은 <b>따옴표</b>만 달라요. 따옴표가 화면에도 나오는지 생각해 봐요.`;
@@ -84,6 +84,7 @@ function whyWrong(want, got, q, saidError) {
   if (/^(True|False)$/.test(a) && !/^(True|False)$/.test(b)) return `${nth}은 맞다·아니다를 나타내는 값이에요. 파이썬은 <b>True</b>나 <b>False</b>로 보여 줘요.`;
   if (a === "None") return `${nth}이 달라요. 돌려주는 값이 없으면 파이썬이 무엇을 보여 줄지 생각해 봐요.`;
   if (a !== "" && b !== "" && !isNaN(a) && !isNaN(b) && Math.abs(a - b) === 1 && /\b(for|while)\b/.test(q.code)) return `${nth}이 <b>1만큼</b> 달라요. 반복이 몇 번 도는지, 처음과 끝 숫자가 들어가는지 다시 세어 봐요.`;
+  if (known) return "";
   return `${nth}이 달라요. 이 글자를 보여 주는 print를 찾아서, 그때 변수에 어떤 값이 들어 있는지 따라가 봐요.`;
 }
 

@@ -164,14 +164,15 @@ test("모의시험: 새로고침해도 이어지고, 점수와 틀린 문제가 
   assert.ok(Math.max(...concepts) <= await page.evaluate(() => state.course.indexOf("반복문 (while)")));
   for (let i = 0; i < 10; i++) {
     const q = await page.evaluate(() => { const x = quizOf(exam.cur.keys[exam.cur.at]); return { out: x.output, err: !!x.error }; });
-    if (i !== 3) { await page.fill("#ex-answer", q.out); if (q.err) await page.check("#ex-error"); }
+    if (i !== 3) { await page.fill("#ex-answer", q.out); if (q.err !== (i === 6)) await page.check("#ex-error"); }
     if (i === 5) { await page.reload(); await page.waitForSelector("#ex-answer"); assert.equal(await page.inputValue("#ex-answer"), q.out.replace(/\r/g, "")); }
     await page.click('[data-ex="next"]');
   }
-  assert.match(await page.textContent(".ex-score"), /^9 \/ 10/);
-  assert.equal(await page.locator(".ex-item.no").count(), 1);
+  assert.match(await page.textContent(".ex-score"), /^8 \/ 10/);
+  assert.equal(await page.locator(".ex-item.no").count(), 2);
+  assert.equal(await page.locator(".ex-item .warn").count(), 1); // 비워 둔 문제에는 까닭을 붙이지 않는다
   await page.click('[data-ex="again"]');
-  assert.equal(await page.evaluate(() => exam.cur.keys.length), 1);
+  assert.equal(await page.evaluate(() => exam.cur.keys.length), 2);
 });
 
 test("수사 일지를 그림으로 저장", async (page) => {
@@ -210,7 +211,7 @@ test("수업 자료: 실습 파일을 넣고 주차 공부", async (page) => {
   await page.click('[data-action="class-guess"]');
   await page.fill("#class-answer", "합계 10");
   await page.click('[data-action="class-guess-check"]');
-  await page.waitForFunction(() => /1번째 줄/.test(document.querySelector("#class-out").textContent));
+  await page.waitForFunction(() => /첫 번째 줄/.test(document.querySelector("#class-out").textContent));
   assert.ok(!/합계 15/.test(await page.textContent("#class-out")), "틀렸을 때 정답을 바로 보여 주지 않는다");
   await page.fill("#class-answer", "합계 15");
   await page.click('[data-action="class-guess-check"]');

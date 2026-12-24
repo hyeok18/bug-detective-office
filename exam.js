@@ -104,9 +104,11 @@ function renderExamResult() {
       <button class="btn${wrong.length ? "" : " primary"}" data-ex="fresh">새 시험 보기</button><button class="btn ghost" data-ex="close">결과 맞히기로 돌아가기</button></div>
     ${e.keys.map((k, i) => {
       const q = quizOf(k), a = e.answers[i] || { text: "", error: false }, good = e.right[i];
+      const why = !good && (a.text.trim() || a.error) ? whyWrong(tidy(q.output), tidy(straight(a.text)), q, a.error, true) : "";
       return `<details class="ex-item${good ? "" : " no"}"${good ? "" : " open"}><summary><span class="mark">${good ? "O" : "X"}</span> ${i + 1}번 <span class="muted">${esc(q.concept)}</span></summary>
         <div class="pr-grid"><div class="code-view">${codeHTML(q.code)}</div><div>
           ${good ? "" : `<div class="label">내가 쓴 답</div><pre class="out mine">${esc(a.text.trimEnd() || (a.error ? "" : "(비워 둠)"))}${a.error ? `${a.text.trim() ? "\n" : ""}(에러가 나서 멈춤)` : ""}</pre>`}
+          ${why ? `<p class="warn">${why}</p>` : ""}
           <div class="label">실제 결과</div>${q.output ? `<pre class="out">${esc(q.output)}</pre>` : ""}
           ${q.error ? `<div class="errbox"><div class="en">${esc(q.error.text.replace("<사건 코드>", "코드"))}</div><div class="ko"><b>${esc(q.explain.title)}</b></div></div>` : ""}
           <p>${glossHTML(esc(q.why))}</p>
