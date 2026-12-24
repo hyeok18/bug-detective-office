@@ -199,6 +199,34 @@ test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그�
   }
 });
 
+test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
+  await page.click('.menu [data-nav="cases"]');
+  await page.click('[data-nav="team"]');
+  await page.selectOption("#team-upto", { label: "조건문까지" });
+  await page.click('[data-team="make"]');
+  await page.waitForSelector('[data-team="go"]');
+  const link = await page.inputValue("#team-link");
+  const same = (p) => p.evaluate(async () => (await teamCases(team.code)).map((x) => [x.prog.id, x.c.kind, x.c.culprits[0], x.c.level]));
+  const mine = await same(page);
+  const friend = await ctx.newPage(); // 다른 사람이 링크를 연 것처럼
+  await friend.goto(link);
+  await friend.waitForSelector('[data-team="go"]');
+  assert.deepEqual(await same(friend), mine);
+  assert.deepEqual(mine.map((x) => x[3]), [1, 1, 1, 2, 2]);
+  assert.equal(new Set(mine.map((x) => x[0])).size, 5);
+  await friend.close();
+  await page.click('[data-team="go"]');
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction((n) => state.cur?.opts.team && !state.cur.solved && store.data.team.done.length === n && document.querySelector("#code-view .code-line"), i);
+    if (i === 1) { await page.click("#btn-run"); await page.waitForFunction(() => state.cur.ran); await page.click("#btn-clue"); await page.reload(); await page.waitForFunction(() => state.cur?.opts.team && state.cur.clue === 1 && state.cur.step === 3); }
+    await solveCurrent(page);
+    await page.click('[data-action="next-case"]');
+  }
+  await page.waitForSelector(".team-list");
+  assert.equal(await page.locator(".team-list li").count(), 5);
+  assert.match(await page.evaluate(() => teamText(teamLog())), /단서 1번/);
+});
+
 test("백업을 저장하고 새 브라우저에서 불러오기", async (page) => {
   await start(page, "cafe", "convert"); await solveCurrent(page);
   await page.evaluate(() => (location.hash = "journal"));

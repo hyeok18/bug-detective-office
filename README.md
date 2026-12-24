@@ -34,6 +34,11 @@
 사건을 해결한 뒤, 고친 코드에서 한 줄을 빼면 어떻게 될지 묻습니다. 보기와 정답은 모두 그 자리에서 실행해 만듭니다.
 "이 줄이 왜 필요한지"를 설명하는 연습입니다.
 
+## 합동 수사 (여럿이 같이)
+
+같은 링크를 연 사람은 모두 똑같은 사건 5건을 같은 순서로 받습니다. 시간, 헛다리, 단서를 합친 기록을 복사해 단체방에서 비교합니다.
+서버가 없고, 링크 속 번호(예: `K7QF06`)로 사건을 정합니다. 사건 자료를 바꾸면 같은 번호라도 사건이 달라집니다.
+
 ## 수업 자료로 공부 (튜터 없이 혼자 공부할 때)
 
 교수님 자료를 넣으면 주차별 공부 묶음을 만듭니다. 모든 처리는 브라우저 안에서 하며, 파일을 서버로 보내거나 원본을 저장하지 않습니다.
@@ -86,6 +91,7 @@ index.html, style.css, app.js   화면
 cctv.js                         CCTV (한 줄씩 돌려 보기)
 predict.js                      결과 맞히기
 exam.js                         모의시험, 수사 일지 그림
+team.js                         합동 수사
 highlight.js                    코드 색 구분
 extras.js                       연습 사건(튜토리얼), 해커 놀이터, 백업
 glossary.js, concepts.js        낱말 풀이, 개념 쪽지
@@ -95,6 +101,7 @@ worker.js                       파이썬 엔진을 돌리는 Web Worker (무한
 engine/detective.py             사건 엔진: 실행, 실수 심기, 채점, CCTV 기록, 에러 한국어 풀이
 data/programs.py                기본 사건집의 정상 코드 (개념 14개, 코드 51개)
 data/quizzes.py                 결과 맞히기 문제
+data/error_examples.py          에러 사전의 예시 코드
 data/*.json, data/cases/        위 파일들로 미리 만든 사건 (사이트가 읽는 파일)
 tests/                          엔진 시험(Python)과 브라우저 시험(Playwright)
 assets/brown.png, brown-small.png  브라운 3D 그림 (tools/brown-render.html 로 다시 렌더링)

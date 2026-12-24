@@ -19,7 +19,7 @@
   <link rel="apple-touch-icon" href="assets/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="vendor/fonts/fonts.css">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
@@ -92,10 +92,17 @@
       <div class="concept-actions">
         <button class="btn primary" data-action="random-case">아무 사건이나 받기</button>
         <button class="btn" data-action="weak-case">약점 사건 받기</button>
+        <button class="btn" data-nav="team">여럿이 합동 수사</button>
       </div>
       <div id="program-list"></div>
       <h3 id="my-files-title" class="hidden">내가 만든 사건 파일</h3>
       <div id="my-program-list" class="card-grid"></div>
+    </section>
+
+    <!-- 합동 수사 -->
+    <section id="view-team" class="view">
+      <h2>합동 수사</h2>
+      <div id="team-body"></div>
     </section>
 
     <!-- 사건 해결 -->
@@ -373,16 +380,17 @@
     <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
-  <script src="quack.js?v=11"></script>
-  <script src="glossary.js?v=11"></script>
-  <script src="highlight.js?v=11"></script>
-  <script src="app.js?v=11"></script>
-  <script src="cctv.js?v=11"></script>
-  <script src="predict.js?v=11"></script>
-  <script src="exam.js?v=11"></script>
-  <script src="concepts.js?v=11"></script>
-  <script src="class-extract.js?v=11"></script>
-  <script src="class.js?v=11"></script>
-  <script src="extras.js?v=14"></script>
+  <script src="quack.js?v=12"></script>
+  <script src="glossary.js?v=12"></script>
+  <script src="highlight.js?v=12"></script>
+  <script src="app.js?v=12"></script>
+  <script src="cctv.js?v=12"></script>
+  <script src="predict.js?v=12"></script>
+  <script src="exam.js?v=12"></script>
+  <script src="team.js?v=12"></script>
+  <script src="concepts.js?v=12"></script>
+  <script src="class-extract.js?v=12"></script>
+  <script src="class.js?v=12"></script>
+  <script src="extras.js?v=15"></script>
 </body>
 </html>

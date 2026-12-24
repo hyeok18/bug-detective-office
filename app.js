@@ -119,7 +119,7 @@ const state = {
 // ------------------------------------------------------------------
 function show(view, arg) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
-  $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
+  $$(".menu a").forEach((a) => a.classList.toggle("active", a.dataset.nav === (view === "team" ? "cases" : view)));
   window.scrollTo({ top: 0 });
   if (view !== "case") document.body.classList.remove("practice");
   emit("view", { view });
@@ -127,6 +127,7 @@ function show(view, arg) {
   if (view === "home") { bootHome(); renderHome(); }
   if (view === "class") renderClass(arg);
   if (view === "cases") renderPrograms();
+  if (view === "team") renderTeam(arg);
   if (view === "journal") renderJournal();
   if (view === "dictionary") renderDictionary();
 }
@@ -134,6 +135,7 @@ function show(view, arg) {
 function route() {
   const h = location.hash.slice(1);
   if (h.startsWith("share=")) { openShared(h.slice(6)); return; }
+  if (h === "team" || h.startsWith("team/")) { show("team", h.slice(5)); return; }
   if (h === "class" || h.startsWith("class/")) { show("class", h.slice(6)); return; }
   const view = ["home", "cases", "predict", "maker", "journal", "dictionary", "hack"].includes(h) ? h : (h === "case" && state.cur ? "case" : "home");
   show(view);
@@ -379,6 +381,7 @@ function openCase(prog, c, opts = {}) {
   $("#case-concept").textContent = prog.concept || c.concept;
   $("#case-level").textContent = c.level === 1 ? "실행하면 에러가 나요" : "에러 없이 결과만 틀려요";
   $("#case-level").className = "tag" + (c.level === 2 ? " lv2" : "");
+  if (opts.team) $("#case-level").textContent += ` · 합동 수사 ${(store.data.team?.done.length || 0) + 1}/${TEAM_SIZE}`;
   $("#case-story").innerHTML = "<b>" + esc(prog.client || "의뢰인") + "</b>: " + esc(prog.story || "이 코드가 제대로 돌아가지 않아요. 범인을 찾아 주세요!");
   $("#expected-wrap").classList.remove("hidden");
   $("#case-expected").textContent = c.expected || "(출력 없음)";
@@ -638,10 +641,10 @@ function solve(code) {
     <p><b>동기:</b> ${esc(info.motive || "")}.</p>
     <p><b>기억할 것:</b> ${glossHTML(esc(info.lesson || ""))}</p>
     <div class="editor-actions">
-      <button class="btn primary" data-action="next-case">다음 사건 받기</button>
-      <button class="btn" data-action="same-code">같은 코드로 다른 사건</button>
-      <button class="btn" data-action="line-quiz">브라운의 질문 받기</button>
-      ${cur.opts.back ? `<button class="btn ghost" data-nav="${cur.opts.back}">${cur.opts.week || cur.opts.review}주차 공부로 돌아가기</button>` : '<button class="btn ghost" data-nav="journal">수사 일지 보기</button>'}
+      <button class="btn primary" data-action="next-case">${!cur.opts.team ? "다음 사건 받기" : store.data.team.done.length < TEAM_SIZE ? `다음 사건 (${store.data.team.done.length + 1} / ${TEAM_SIZE})` : "내 기록 보기"}</button>
+      ${cur.opts.team ? "" : `<button class="btn" data-action="same-code">같은 코드로 다른 사건</button>
+      <button class="btn" data-action="line-quiz">브라운의 질문 받기</button>`}
+      ${cur.opts.team ? "" : cur.opts.back ? `<button class="btn ghost" data-nav="${cur.opts.back}">${cur.opts.week || cur.opts.review}주차 공부로 돌아가기</button>` : '<button class="btn ghost" data-nav="journal">수사 일지 보기</button>'}
     </div>
     <div id="line-quiz"></div>`;
   $("#case-title").textContent = cur.c.name + " · " + cur.prog.title;
@@ -1046,7 +1049,8 @@ document.addEventListener("click", (e) => {
   else if (a === "reset-editor") setEditor($("#editor"), state.cur.c.code);
   else if (a === "next-case") {
     const { week, review } = state.cur.opts;
-    if (week && findWeek(week)) weekCase(findWeek(week));
+    if (state.cur.opts.team) teamGo(state.cur.opts.team);
+    else if (week && findWeek(week)) weekCase(findWeek(week));
     else if (review && findWeek(review)) reviewCase(findWeek(review));
     else startCase(nextProgram(state.cur.prog.concept));
   }

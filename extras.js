@@ -127,7 +127,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("load", () => {
   const h = location.hash.slice(1);
-  if (!localStorage.getItem(TOUR_KEY) && !h.startsWith("share=") && h !== "hack") setTimeout(openTour, 600);
+  if (!localStorage.getItem(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
