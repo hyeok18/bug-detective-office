@@ -124,6 +124,14 @@ const store = {
   data: null,
   load() {
     try { this.data = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { this.data = {}; }
+    // 저장된 글이 망가졌어도 사이트는 열려야 한다. 모양이 다른 칸만 버린다.
+    const d = this.data = Object(this.data), good = (v) => v && typeof v === "object" && !Array.isArray(v);
+    for (const k of ["stats", "errorsMet", "solved", "quiz", "team"]) if (d[k] !== undefined && !good(d[k])) delete d[k];
+    for (const k of ["stats", "errorsMet", "quiz"]) for (const x in d[k]) if (!good(d[k][x])) delete d[k][x];
+    for (const x in d.stats) for (const n of ["attempts", "solo", "helped", "wrongPicks", "wrongMotives"]) d.stats[x][n] = Number(d.stats[x][n]) || 0;
+    for (const k of ["myPrograms", "history", "exams", "weeks"]) if (d[k] !== undefined) d[k] = Array.isArray(d[k]) ? d[k].filter(good) : [];
+    d.weeks = d.weeks?.filter((w) => [w.snippets, w.concepts, w.files, w.solved].every(Array.isArray));
+    if (d.team && !Array.isArray(d.team.done)) delete d.team;
     this.data.stats ||= {}; this.data.errorsMet ||= {}; this.data.myPrograms ||= []; this.data.history ||= [];
     this.data.solved ||= {}; // 기본 사건 코드 id → 해결한 횟수
     return this;
