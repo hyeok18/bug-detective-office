@@ -374,7 +374,7 @@ async function runHackCommand(raw) {
       if (r.output) hOut(hEsc(r.output.replace(/\n$/, "")), "w");
       if (r.error) {
         hOut(hEsc(r.error.text || r.error.type + ": " + r.error.message), "r");
-        if (r.explain) brownSays(r.explain.title);
+        if (r.explain) brownSays(r.explain.title + (r.error.near ? ". " + r.explain.body : ""));
       }
       if (!r.output && !r.error) hOut("(출력 없음. print()로 보여 달라고 해 보세요)", "d");
     } catch (e) { hOut(whyStopped(e, "실행이 끝나지 않아서 멈췄어요."), "r"); }

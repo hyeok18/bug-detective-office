@@ -12,6 +12,7 @@ import ast
 import builtins
 import contextlib
 import datetime
+import difflib
 import io
 import json
 import keyword
@@ -217,12 +218,28 @@ def _syntax_error_info(e, src):
     return info
 
 
+def _similar_name(e, frame):
+    """없는 이름을 썼을 때, 오타로 보이면 쓰려던 이름을 짐작한다."""
+    name = getattr(e, "name", None)
+    if not name or frame is None:
+        return None
+    if isinstance(e, AttributeError):
+        known = [n for n in dir(e.obj) if not n.startswith("_")]
+    elif isinstance(e, NameError):
+        known = [n for n in {**frame.f_globals, **frame.f_locals, **vars(builtins)} if not n.startswith("_")] + ["True", "False", "None"]
+    else:
+        return None
+    known = [n for n in known if n != name]
+    same = [n for n in known if n.lower() == name.lower()]
+    return (same or (difflib.get_close_matches(name, known, 1, 0.75) if len(name) > 2 else []) or [None])[0]
+
+
 def _runtime_error_info(e, src):
-    line = None
+    line = frame = None
     tb = e.__traceback__
     while tb is not None:
         if tb.tb_frame.f_code.co_filename == CASE_FILENAME:
-            line = tb.tb_lineno
+            line, frame = tb.tb_lineno, tb.tb_frame
         tb = tb.tb_next
     msg = str(e).replace("[Errno 44]", "[Errno 2]")  # 브라우저 파이썬만 번호가 달라서, 학생이 컴퓨터에서 볼 번호로 맞춘다
     info = {
@@ -234,6 +251,9 @@ def _runtime_error_info(e, src):
     m = re.match(r"name '(math|random|time|datetime|os|sys|json|csv|re)' is not defined", msg)
     if m and re.search(r"\b%s\.\w" % m[1], "".join(src.splitlines()[line - 1:line]) if line else ""):
         info["module"] = m[1]        # 변수 이름이 아니라 모듈로 쓴 것
+    near = _similar_name(e, frame)
+    if near:
+        info["near"] = near
     return info
 
 
@@ -1614,7 +1634,8 @@ _OUTSIDE_MODULES = {"numpy", "pandas", "matplotlib", "seaborn", "sklearn", "scip
                     "torch", "turtle", "tkinter", "pygame", "google", "openpyxl", "folium", "plotly", "wordcloud", "konlpy", "selenium"}
 
 
-def explain_error(err):
+def explain_error(err, spell=False):
+    """에러를 쉬운 한국어로 푼다. spell이면 오타도 짚어 준다 (사건에서는 답이 되므로 하지 않는다)."""
     if not err:
         return None
     if err.get("hint"):
@@ -1634,6 +1655,8 @@ def explain_error(err):
             hint = "길이는 len(이름) 으로 구해요."
         if hint:
             return {"title": "그 객체에는 그런 속성이 없어요", "body": hint}
+    if spell and err.get("near"):
+        return {"title": "그런 이름은 없어요", "body": "혹시 %s의 오타인가요? 철자와 대문자·소문자를 비교해 보세요." % err["near"]}
     for etype, needle, title, body in ERROR_GUIDE:
         if err["type"] == etype and needle in err["message"]:
             return {"title": title, "body": body}
@@ -1674,7 +1697,7 @@ def build_cases(src, inputs=None, files=None):
     base = run_code(src, inputs, files)
     if not base["ok"]:
         return {"ok": False, "reason": "runtime", "error": base["error"],
-                "explain": explain_error(base["error"]), "cases": []}
+                "explain": explain_error(base["error"], spell=True), "cases": []}
     if not _same_output(base["output"], run_code(src, inputs, files)["output"]):
         return {"ok": False, "reason": "unstable", "error": None, "explain": UNSTABLE, "cases": []}
     src_n, cands = find_candidates(src)
@@ -1700,7 +1723,7 @@ def build_cases(src, inputs=None, files=None):
             "level": level, "code": c["code"], "culprits": c["culprits"],
             "original": c["original"].rstrip("\n"),
             "expected": base["output"], "actual": r["output"],
-            "error": r["error"], "explain": explain_error(r["error"]),
+            "error": r["error"] and {k: v for k, v in r["error"].items() if k != "near"}, "explain": explain_error(r["error"]),
         })
     return {"ok": True, "expected": base["output"], "source": src_n, "cases": cases}
 
@@ -1837,7 +1860,7 @@ def try_snippet(src, earlier=None, echo=False):
         if first_error["type"] not in ("NameError", "FileNotFoundError"):
             break
     return {"ok": False, "reason": "error", "code": src, "inputs": [], "error": first_error,
-            "explain": explain_error(first_error)}
+            "explain": explain_error(first_error, spell=True)}
 
 
 # ---------------------------------------------------------------------------
@@ -2295,7 +2318,7 @@ def api(request_json):
         res = build_cases(req["code"], req.get("inputs"), req.get("files"))
     elif action == "run":
         r = run_code(req["code"], req.get("inputs"), req.get("files"), live=True)
-        r["explain"] = explain_error(r["error"])
+        r["explain"] = explain_error(r["error"], spell=True)
         res = r
     elif action == "check":
         res = check_fix(req["code"], req["expected"], req.get("inputs"), req.get("files"))

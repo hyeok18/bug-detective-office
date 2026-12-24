@@ -261,6 +261,16 @@ class Files(unittest.TestCase):
         self.assertIn("부른 곳에 있는 except", got[3])
         self.assertIn("쓰기용으로 연 파일", says("f = open('b.txt', 'w')\nf.read()\n")[1])
 
+    def test_spelling_help(self):
+        def body(src):
+            return json.loads(d.api(json.dumps({"action": "run", "code": src})))["explain"]["body"]
+        for src, want in [("prnt(3)", "print"), ("Print(3)", "print"), ("total = 1\nprint(totla)", "total"), ("x = true", "True"),
+                          ("a = []\na.appendd(1)", "append"), ("def f():\n    count = 1\n    return cuont\nf()", "count")]:
+            self.assertIn("혹시 %s의" % want, body(src), src)
+        for src in ("print(q)", "[1].add(2)", "print(math.pi)", "zebra()"):
+            self.assertNotIn("혹시", body(src), src)
+        self.assertNotIn("혹시", d.check_fix("prnt(3)", "3")["explain"]["body"], "사건에서는 답이 되므로 알려 주지 않는다")
+
     def test_notebook_last_value(self):
         def code(src):
             r = d.try_snippet(src, [], echo=True)
