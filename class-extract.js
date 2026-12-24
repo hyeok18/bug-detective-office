@@ -435,15 +435,57 @@ async function prepareImage(source, zoom = 1) {
   const b = bx.getImageData(0, 0, cv.width, cv.height).data;
   for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.min(255, (d[i] / Math.max(40, b[i])) * 245);
   ctx.putImageData(img, 0, 0);
-  return cv;
+  return straighten(cv);
+}
+
+// 비스듬히 찍은 사진이 몇 도 기울었는지 찾는다. 글줄이 수평일 때 가로줄마다의 검은 점 수가 가장 들쭉날쭉하다.
+function skewAngle(cv) {
+  const w = Math.min(700, cv.width), h = Math.round(cv.height * w / cv.width);
+  const small = document.createElement("canvas"); small.width = w; small.height = h;
+  const ctx = small.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high"; ctx.drawImage(cv, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data, xs = [], ys = [];
+  const at = (x, y) => d[(y * w + x) * 4];
+  // 글자 획만 센다: 위나 아래보다 뚜렷이 어두운 점 (작게 줄이면 획이 흐려지므로 둘레와 견준다)
+  // 한 줄로 길게 이어진 점은 글자가 아니라 표나 사진의 테두리라서 뺀다
+  for (let y = 4; y < h - 4; y++) for (let x = 4, from = 4; x < w - 3; x++) {
+    if (x < w - 4 && at(x, y) < Math.max(at(x, y - 4), at(x, y + 4)) - 45 && at(x, y) < 205) continue;
+    if (x - from < w / 25) for (let k = from; k < x; k++) { xs.push(k - w / 2); ys.push(y); }
+    from = x + 1;
+  }
+  if (xs.length < 200) return 0;
+  const step = Math.ceil(xs.length / 12000), rows = new Float64Array(h + w);
+  const score = (deg) => {
+    rows.fill(0);
+    const t = Math.tan(deg * Math.PI / 180);
+    for (let i = 0; i < xs.length; i += step) rows[Math.round(ys[i] - xs[i] * t + w / 4)]++;
+    let sum = 0;
+    for (let i = 1; i < rows.length; i++) sum += (rows[i] - rows[i - 1]) ** 2;
+    return sum;
+  };
+  let best = 0, top = score(0) * 1.05; // 거의 같으면 건드리지 않는다
+  for (let a = -10; a <= 10; a += 0.5) { const v = score(a); if (v > top) { top = v; best = a; } }
+  if (best) for (let a = best - 0.4; a <= best + 0.41; a += 0.1) { const v = score(a); if (v > top) { top = v; best = a; } }
+  return Math.abs(best) < 0.25 ? 0 : best;
+}
+function straighten(cv) {
+  const deg = skewAngle(cv);
+  if (!deg) return cv;
+  const out = document.createElement("canvas"); out.width = cv.width; out.height = cv.height;
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.translate(out.width / 2, out.height / 2); ctx.rotate(-deg * Math.PI / 180);
+  ctx.drawImage(cv, -cv.width / 2, -cv.height / 2);
+  return out;
 }
 
 // 코드에서 자주 잘못 읽히는 글자를 되돌린다.
 function fixOcrLine(t) {
-  let s = cleanText(t).replace(/[|¦]\s*$/, "").replace(/[©®]/g, "0").replace(/=\s*[OoQ@]$/, "= 0").replace(/[´`]/g, "'").replace(/''/g, '"').replace(/—|–/g, "-");
+  let s = cleanText(t).replace(/[|¦]\s*$/, "").replace(/[©®]/g, "0").replace(/=\s*[OoQ@¢]$/, "= 0").replace(/[´`]/g, "'").replace(/''/g, '"').replace(/—|–/g, "-");
   s = s.replace(/\b(print|input|range|len|int|str|float|open|append)\s+\(/g, "$1(");
   s = s.replace(/^(\s*(?:if|elif|else|for|while|def|class|try|except|finally|with)\b.*[^:;,\s])\s*[;.]\s*$/, "$1:");
-  s = s.replace(/\bprlnt\b|\bpr1nt\b/g, "print").replace(/\bln\s+range\b/g, "in range").replace(/\be1se\b/g, "else").replace(/\be1if\b|\belit\b/g, "elif");
+  s = s.replace(/\b(?:prlnt|pr1nt|Print|brint)(?=\()/g, "print").replace(/\)\s+:$/, "):").replace(/\bln\s+range\b/g, "in range").replace(/\be1se\b/g, "else").replace(/\be1if\b|\belit\b/g, "elif");
   return s;
 }
 
@@ -468,7 +510,8 @@ function mergeQuoted(e, k) {
   const q = e[0], unit = e.match(/^.(cm|km|kg|ml|mm|BMI|GB|MB) /);
   const inner = unit ? k.slice(1, -1).replace(/^\S+ /, unit[1] + " ") : k.slice(1, -1), end = inner.search(/[^가-힣]*$/), body = inner.slice(0, end), tail = inner.slice(end), mine = e.slice(1, -1);
   if (!body || !isKorean(body) || /^(?:\\[nt]|%|[-*=]{3,}|[A-FOXafnorwxy])$/.test(mine)) return e;
-  if (inner.match(/[가-힣]/g).length < (inner.match(/[가-힣A-Za-z0-9]/g).length) * 0.3) return e; // 영어 글을 한글로 잘못 읽은 것
+  const num = inner.match(/^\d+/)?.[0];
+  if (!(num && mine.startsWith(num)) && inner.match(/[가-힣]/g).length < (inner.match(/[가-힣A-Za-z0-9]/g).length) * 0.3) return e; // 영어 글을 한글로 잘못 읽은 것
   const first = tail.trim()[0];
   let at = first ? mine.length : -1;
   for (let left = tail.split(first).length - 1; left > 0 && at > 0; left--) at = mine.lastIndexOf(first, at - 1); // 같은 기호가 여럿이면 순서를 맞춘다
@@ -522,6 +565,7 @@ function fixOcrCode(line, kor = "") {
   let first = true;
   line = line.replace(/([)\]:"])\s{3,}[^\s#]$/, "$1"); // 사진 가장자리 그림자
   line = line.replace(/\s+([!?.])\s?"/g, '$1"').replace(/(\w)\. (txt|csv|py|json)\b/g, "$1.$2").replace(/("[^"%]*")(\)?) % (?=[a-z\d(])/g, "$1$2 * ").replace(/^(\s*for )1(?= in )/, "$1i");
+  if (/\{.*\}/.test(line)) line = line.replace(/("[^"{}]*")[;.] (?=[\d"[])/g, "$1: ");
   const count = (c) => line.split(c).length - 1;
   if (count("(") > count(")")) line = line.replace(/(\w)\(\[(?=\w+\]?$)/, "$1[");
   if (count("[") > count("]")) line = line.replace(/11\)/, "1])").replace(/(\d)1(?=, \[)/, "$1]");
@@ -535,7 +579,7 @@ function fixOcrCode(line, kor = "") {
       const op = /^\s*(?:if|elif|while)\b[^=<>!]*\s=\s/.test(s) && kor.match(/[<>=!]=/);
       if (op) s = s.replace(/\s=\s/, ` ${op[0]} `);
     }
-    s = s.replace(/%\s*s(?=\d)/g, "% ").replace(/(\w)\s?%\s?(?=\w)/g, "$1 % ");
+    s = s.replace(/([A-Za-z]) _(?=[a-z])/g, "$1_").replace(/\b([a-z])s (?=\d)/g, (m, a) => (PY_WORDS.test(a + "s") ? m : a + " % ")).replace(/%\s*s(?=\d)/g, "% ").replace(/(\w)\s?%\s?(?=\w)/g, "$1 % ");
     // coinl00 → coin100, coinlO → coin10
     s = s.replace(/\b([A-Za-z_]{2,}?)[lI](?=[\dOo]{1,3}\b)([\dOo]+)/g, (m, a, n) => (/\d|O/.test(n) ? a + "1" + n.replace(/[Oo]/g, "0") : m));
     // 숫자 바로 뒤의 l: 한국어 쪽이 읽은 숫자로 확인한다

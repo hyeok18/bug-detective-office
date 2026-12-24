@@ -227,10 +227,12 @@ test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리�
   assert.deepEqual(touched, []);
   const code = 'names = ["지용", "유현"]\ncan_enter = 3 >= 2 and True\nfor n in names:\n    if can_enter:\n        print("이름:", n)';
   const paper = await ctx.newPage();
-  await paper.setContent(`<pre style="font:18px monospace;padding:12px;display:inline-block">${code.replace(/>/g, "&gt;")}</pre>`);
-  const shot = (await paper.locator("pre").screenshot()).toString("base64");
-  const read = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" }))).snippets.map((s) => s.code), shot);
-  assert.equal(read.join("\n---\n").trimEnd(), code);
+  for (const tilt of [0, 3]) { // 반듯한 캡처와 비스듬히 찍은 사진
+    await paper.setContent(`<div style="display:inline-block;padding:40px;background:#ddd"><pre style="font:18px monospace;padding:12px;transform:rotate(${tilt}deg)">${code.replace(/>/g, "&gt;")}</pre></div>`);
+    const shot = (await paper.locator("div").screenshot()).toString("base64");
+    const read = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" }))).snippets.map((s) => s.code), shot);
+    assert.equal(read.join("\n---\n").trimEnd(), code);
+  }
 });
 
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
