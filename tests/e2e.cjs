@@ -302,6 +302,39 @@ test("자료 글: 코랩 칸 번호, >>> 화면, 두 줄로 꺾인 코드", asyn
     ["with open('memo.txt') as f:\n    print(f.read())"], ["total = 3 + 4\nif total > 3 and total < 9:\n    print(total)"], ["for i in range(3)\nif i > 1:\n    print(i)"], ["def a():\n    print(1)\n\na()"]]);
 });
 
+test("자료 글: 오피스가 저절로 바꾼 대문자는 되돌리고, 원래 코드의 대문자는 둔다", async (page) => {
+  await page.waitForFunction(() => state.programs?.length);
+  const [fixed, touched] = await page.evaluate(() => {
+    const line = (t) => ({ text: t.trimStart(), x: t.length - t.trimStart().length, unit: 1, block: 0 });
+    const read = (text) => findSnippets([{ n: 1, lines: text.split("\n").map(line) }]).map((s) => s.code.trimEnd()).join("|");
+    const texts = (c) => c.split("\n").map(line);
+    return [read('Total = 0\nFor i in range(3):\n    Total = total + i\nPrint("합계", total)\nFor example, this is a sentence.'),
+      state.programs.map((p) => p.code).concat("class Dog:\n    pass\nDog.age = 3\nMax = 5\nprint(Max)").filter((c) => undoCaps(texts(c)).some((l, i) => l.text !== texts(c)[i].text))];
+  });
+  assert.equal(fixed, 'total = 0\nfor i in range(3):\n    total = total + i\nprint("합계", total)');
+  assert.deepEqual(touched, []);
+});
+
+test("수업 자료: 워드 문서(.docx)를 제목마다 나눠 읽는다", async (page) => {
+  await page.click('.menu [data-nav="class"]');
+  await page.evaluate(async () => {
+    await loadScript("vendor/jszip/jszip.min.js");
+    const run = (t) => `<w:r>${t.split(/(\t|\n)/).map((x) => (x === "\t" ? "<w:tab/>" : x === "\n" ? "<w:br/>" : `<w:t xml:space="preserve">${esc(x)}</w:t>`)).join("")}</w:r>`;
+    const p = (t, pr = "") => `<w:p><w:pPr>${pr}</w:pPr>${run(t)}</w:p>`, head = (t) => p(t, '<w:pStyle w:val="1"/>');
+    const zip = new JSZip(), ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    zip.file("word/styles.xml", `<w:styles ${ns}><w:style w:styleId="1"><w:name w:val="heading 1"/></w:style></w:styles>`);
+    zip.file("word/document.xml", `<w:document ${ns}><w:body>${head("4주차 합계")}${p("리스트의 값을 더해 봅시다.")}${p("total = 0\nfor n in [3, 5]:\n\ttotal += n\nprint(“합계”, total)")}
+      ${head("개수 세기")}${p("n = 0")}${p("while n < 2:")}${p("n = n + 1", '<w:ind w:left="800"/>')}${p("print(n)")}<w:tbl><w:tr><w:tc>${p("print(3 * 4)\nprint('끝')")}</w:tc><w:tc>${p("곱하기를 해요")}</w:tc></w:tr></w:tbl></w:body></w:document>`);
+    await addMaterials([new File([await zip.generateAsync({ type: "blob" })], "실습지.docx")]);
+  });
+  await page.waitForSelector('[data-action="class-save"]', { timeout: 60000 });
+  assert.deepEqual(await page.evaluate(() => [klass.files[0].week, klass.files[0].snippets.map((s) => [s.ok, s.code])]), [4, [
+    [true, 'total = 0\nfor n in [3, 5]:\n    total += n\nprint("합계", total)\n'], [true, "n = 0\nwhile n < 2:\n    n = n + 1\nprint(n)\n"], [true, "print(3 * 4)\nprint('끝')\n"]]]);
+  await page.click('[data-action="class-save"]');
+  await page.waitForSelector("#wk-run");
+  assert.deepEqual(await page.evaluate(() => store.data.weeks[0].snippets.map((s) => s.title)), ["4주차 합계", "개수 세기", "개수 세기 #2"]);
+});
+
 test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
   await page.waitForFunction(() => state.programs?.length);
   const touched = await page.evaluate(async () => {

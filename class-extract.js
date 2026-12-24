@@ -120,13 +120,27 @@ function joinWrapped(lines) {
   return out;
 }
 
+// 파워포인트와 워드는 줄의 첫 글자를 저절로 대문자로 바꾼다 (Print, For, Total = 0). 코드라면 되돌린다.
+const AUTO_CAPS = /^(Print|Input|For|While|If|Elif|Else|Def|Class|Return|Import|From|Try|Except|Finally|With|Break|Continue|Pass|Global)\b/;
+function undoCaps(lines) {
+  const small = (t) => t[0].toLowerCase() + t.slice(1), all = lines.map((l) => skeleton(l.text));
+  return lines.map((l) => {
+    const t = l.text, word = (t.match(/^[A-Z][a-z]\w*/) || [])[0];
+    if (!word) return l;
+    if (AUTO_CAPS.test(t)) return lineKind(small(t)) === "code" ? { ...l, text: small(t) } : l;
+    if (!/^\w+\s*([-+*/%]?=(?!=)|[.[(])/.test(t)) return l;
+    const used = (w) => all.some((x) => new RegExp(`\\S.*\\b${w}\\b`).test(x)); // 줄 가운데에서 쓴 이름은 사람이 친 그대로다
+    return used(small(word)) && !used(word) ? { ...l, text: small(t) } : l;
+  });
+}
+
 function findSnippets(pages) {
   const found = [];
   for (const page of pages) {
     const blocks = new Map();
     for (const l of page.lines) { if (!blocks.has(l.block)) blocks.set(l.block, []); blocks.get(l.block).push({ ...l, text: cleanText(l.text) }); }
     for (let lines of blocks.values()) {
-      lines = joinWrapped(stripLineNumbers(lines));
+      lines = joinWrapped(undoCaps(stripLineNumbers(lines)));
       const prompted = lines.some((l) => /^\s*>>>/.test(l.text));
       let cur = [], depth = 0, quote = null;
       const flush = () => {
@@ -306,7 +320,8 @@ function pptxParagraph(p) {
   });
 }
 
-async function readPptx(file, onStep) {
+// 오피스 문서(zip)를 열어, 안의 XML과 그림을 꺼내는 함수들을 돌려준다.
+async function openOffice(file) {
   if (!window.JSZip) await loadScript("vendor/jszip/jszip.min.js");
   const zip = await JSZip.loadAsync(file);
   const xml = async (path) => { const f = zip.file(path); return f ? new DOMParser().parseFromString(await f.async("string"), "application/xml") : null; };
@@ -321,6 +336,17 @@ async function readPptx(file, onStep) {
       return [r.getAttribute("Id"), parts.join("/")];
     }));
   };
+  // 문서에 붙여 넣은 그림 (코드 캡처일 수 있다)
+  const picture = async (path) => {
+    if (!path || !/\.(png|jpe?g|bmp|webp)$/i.test(path)) return null;
+    const blob = await zip.file(path)?.async("blob");
+    return blob && blob.size > 6000 ? blob : null;
+  };
+  return { xml, rels, picture };
+}
+
+async function readPptx(file, onStep) {
+  const { xml, rels, picture } = await openOffice(file);
   const pres = await xml("ppt/presentation.xml");
   if (!pres) throw new Error("not-pptx");
   const presRels = await rels("ppt/presentation.xml");
@@ -339,18 +365,43 @@ async function readPptx(file, onStep) {
       ps.forEach((l) => lines.push({ ...l, block }));
       block++;
     }
-    // 슬라이드에 붙여 넣은 그림 (코드 캡처일 수 있다)
     const rel = await rels(order[i]);
-    const images = [];
-    for (const b of byTag(d, "blip")) {
-      const path = rel.get(b.getAttribute("r:embed"));
-      if (!path || !/\.(png|jpe?g|bmp|webp)$/i.test(path)) continue;
-      const blob = await zip.file(path)?.async("blob");
-      if (blob && blob.size > 6000) images.push(blob);
-    }
+    const images = (await Promise.all(byTag(d, "blip").map((b) => picture(rel.get(b.getAttribute("r:embed")))))).filter(Boolean);
     pages.push({ n: i + 1, title: title || lines.find((l) => l.text)?.text || "", lines, images });
   }
   return { pages };
+}
+
+// 워드 문서. 쪽 번호는 파일에 없으므로 제목마다 나눈다.
+async function readDocx(file) {
+  const { xml, rels, picture } = await openOffice(file);
+  const d = await xml("word/document.xml");
+  if (!d) throw new Error("not-docx");
+  // 제목 모양의 이름은 언어마다 달라도 styles.xml에는 heading 1처럼 영어로 적혀 있다
+  const styles = await xml("word/styles.xml");
+  const heads = new Set((styles ? byTag(styles, "style") : []).filter((s) => /^(heading|title)/i.test(byTag(s, "name")[0]?.getAttribute("w:val") || "")).map((s) => s.getAttribute("w:styleId")));
+  const rel = await rels("word/document.xml");
+  const pages = [{ n: 1, title: "", lines: [], images: [] }];
+  let block = 0, cell = null;
+  for (const p of byTag(d, "p")) {
+    if (p.closest("Fallback") || p.namespaceURI !== d.documentElement.namespaceURI) continue; // 글상자는 같은 글이 두 번 적혀 있다
+    const box = p.closest("tc, txbxContent");
+    if (box !== cell) { cell = box; block++; }
+    let text = "";
+    for (const r of byTag(p, "r")) {
+      if (r.closest("p") !== p) continue;
+      for (const n of r.childNodes) text += n.localName === "t" ? n.textContent : n.localName === "tab" ? "    " : n.localName === "br" || n.localName === "cr" ? "\n" : "";
+    }
+    const pr = Array.from(p.childNodes).find((n) => n.localName === "pPr"), ind = pr && byTag(pr, "ind")[0];
+    const val = (name) => Number(ind?.getAttribute("w:" + name)) || 0;
+    const left = Math.max(0, (val("left") || val("start")) + val("firstLine") - val("hanging")) / 200; // 탭 한 번이 800
+    if (heads.has(byTag(pr || p, "pStyle")[0]?.getAttribute("w:val")) && text.trim()) pages.push({ n: pages.length + 1, title: text.trim(), lines: [], images: [] });
+    const page = pages[pages.length - 1];
+    for (const t of text.replace(/\u00a0/g, " ").split("\n")) page.lines.push({ x: t.length - t.trimStart().length + left, unit: 1, text: t.trim(), block });
+    for (const b of byTag(p, "blip")) { const image = b.closest("p") === p && await picture(rel.get(b.getAttribute("r:embed"))); if (image) page.images.push(image); }
+  }
+  pages[0].title = pages[0].lines.find((l) => l.text)?.text || "";
+  return { pages: pages.filter((p) => p.lines.some((l) => l.text) || p.images.length) };
 }
 
 // ------------------------------------------------------------------
@@ -437,8 +488,8 @@ async function readMaterial(file, onStep) {
       const jobs = todo.map((page) => ({ page, image: () => pdfPageImage(doc, page.n) }));
       return { ...base, doc, pages, ...(await readPictures(jobs, snippets, onStep)) };
     }
-    if (ext === "pptx") {
-      const { pages } = await readPptx(file, onStep);
+    if (ext === "pptx" || ext === "docx") {
+      const { pages } = await (ext === "pptx" ? readPptx(file, onStep) : readDocx(file));
       const jobs = pages.flatMap((page) => page.images.map((blob) => ({ page, image: async () => blob })));
       return { ...base, pages, ...(await readPictures(jobs, findSnippets(pages), onStep)) };
     }
@@ -461,8 +512,8 @@ async function readMaterial(file, onStep) {
     throw new ReadError("파일을 읽지 못했어요. 파일이 깨졌거나 형식이 다를 수 있어요.");
   }
   if (ext === "ppt") throw new ReadError("옛날 PPT(.ppt)는 읽을 수 없어요. 파워포인트에서 <b>다른 이름으로 저장 → PDF</b>로 바꿔서 넣어 주세요.");
-  if (ext === "hwp" || ext === "hwpx" || ext === "doc" || ext === "docx") throw new ReadError("이 문서는 <b>PDF로 저장</b>해서 넣어 주세요.");
-  throw new ReadError("PDF, PPTX, 사진, 실습 파일(.ipynb, .py)만 읽을 수 있어요.");
+  if (ext === "hwp" || ext === "hwpx" || ext === "doc") throw new ReadError("이 문서는 <b>PDF로 저장</b>해서 넣어 주세요.");
+  throw new ReadError("PDF, PPTX, 워드(.docx), 사진, 실습 파일(.ipynb, .py)만 읽을 수 있어요.");
 }
 
 // ------------------------------------------------------------------

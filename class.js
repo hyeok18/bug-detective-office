@@ -87,7 +87,7 @@ const isSample = (w) => w.files.length === 1 && w.files[0] === SAMPLE_FILE;
 // ------------------------------------------------------------------
 // 2. 찾은 코드 확인
 // ------------------------------------------------------------------
-const pageName = (m, n) => (m.kind === "py" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.kind === "photo" ? "" : `${n}쪽`);
+const pageName = (m, n) => (m.kind === "py" || m.kind === "docx" ? "" : m.kind === "ipynb" ? `${n}번째 칸` : m.kind === "pptx" ? `슬라이드 ${n}` : m.kind === "photo" ? "" : `${n}쪽`);
 
 function renderReview() {
   const box = $("#class-review");
