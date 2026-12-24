@@ -176,7 +176,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 40px; }
 /* 사건 화면 */
 .case-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
   margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.case-tags { display: flex; gap: 14px; margin-bottom: 6px; }
+.case-tags { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-bottom: 6px; }
 .tag { font-size: 12px; font-weight: 700; color: var(--neon); }
 .tag::before { content: "#"; color: var(--dim); }
 .tag:empty { display: none; }
@@ -495,7 +495,7 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .snip[open] summary::before { content: "▾ "; }
 .snip summary input { vertical-align: -1px; margin-right: 6px; }
 .more-concepts { margin: 0 0 22px; }
-.more-concepts summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
+.more-concepts summary, .team-compare summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
 .snip summary code { font-family: var(--mono); color: var(--code-ink); }
 .snip-state { font-family: var(--sans); font-weight: 700; font-size: 13px; }
 .snip.ok .snip-state { color: var(--neon); }
@@ -764,3 +764,6 @@ input[type=checkbox]:disabled { opacity: .45; cursor: default; }
   .cam-brown { min-height: 0; }
   .cam-ctrl { padding-top: 2px; }
 }
+.team-compare { margin-top: 34px; }
+#team-records { width: 100%; }
+@media (max-width: 700px) { .team-list li { flex-direction: column; } }

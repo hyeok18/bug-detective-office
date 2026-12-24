@@ -284,6 +284,15 @@ test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록"
   await page.waitForSelector(".team-list");
   assert.equal(await page.locator(".team-list li").count(), 5);
   assert.match(await page.evaluate(() => teamText(teamLog())), /단서 1번/);
+  // 단체방에서 복사한 기록을 붙여 넣으면 빠른 순서로
+  const rec = await page.evaluate(() => teamText(teamLog())), code = rec.match(/합동 수사 (\S+)/)[1];
+  const as = (t) => rec.replace(/기록 \d+:\d+/, "기록 " + t);
+  const pasted = `[이몽룡] [오후 3:02] ${as("9:10")}\n성춘향\n${as("6:05")}\n\n${as("12:00")}\n방자\n${as("1:00").replace(code, "ZZZZ02")}`;
+  await page.click(".team-compare summary");
+  await page.fill("#team-records", pasted);
+  assert.deepEqual(await page.locator("#team-rank li b").allTextContents(), ["1위 성춘향", "2위 이몽룡", "3위 3번째 기록"]);
+  await page.fill("#team-records", "안녕하세요");
+  assert.match(await page.textContent("#team-rank"), /찾지 못했어요/);
 });
 
 test("백업을 저장하고 새 브라우저에서 불러오기", async (page) => {

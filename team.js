@@ -64,12 +64,15 @@ function renderTeamStart(bad) {
       <select id="team-upto">${state.course.map((c, i) => `<option value="${i}"${i === Math.max(reached, 5) ? " selected" : ""}>${esc(c)}까지</option>`).join("")}</select>
       <button class="btn" data-team="make">합동 수사 만들기</button></div>
     <div class="ex-start"><label for="team-join">받은 번호가 있으면</label><input id="team-join" type="text" maxlength="6" size="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="예: K7QF06">
-      <button class="btn" data-team="join">들어가기</button></div>`;
+      <button class="btn" data-team="join">들어가기</button></div>
+    ${compareBox()}`;
 }
 
 async function teamGo(code = team.code) { // 새로고침한 뒤에는 풀던 사건이 번호를 알려 준다
   if (code !== team.code) Object.assign(team, { code, cases: null });
   let log = teamLog();
+  const old = store.data.team;
+  if (!log && old && old.done.length < TEAM_SIZE && (old.done.length || old.at != null) && !confirm(`풀던 합동 수사(${old.code})가 있어요. 새로 시작하면 그 기록은 사라져요. 시작할까요?`)) return;
   if (!log) log = store.data.team = { code: team.code, done: [] };
   if (log.done.length >= TEAM_SIZE) { location.hash = "team/" + team.code; return; }
   try { team.cases ||= await teamCases(team.code); } catch { toast("사건을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); return; }
@@ -99,7 +102,40 @@ function renderTeamResult(log) {
       <div><p><b>${cost ? "사건 다섯 건을 모두 해결했어요!" : "단서도 헛다리도 없이 다섯 건 모두 해결했어요!"}</b></p><p class="muted">푼 시간 ${clockText(real)} + 벌점 ${clockText(cost)} · 번호 ${log.code}</p></div></div>
     <div class="editor-actions"><button class="btn primary" data-team="result">내 기록 복사</button><button class="btn" data-team="new">새 합동 수사</button><button class="btn ghost" data-nav="cases">사건 받기로</button></div>
     <p class="note">복사한 기록을 단체방에 붙여 넣고 누가 가장 빨랐는지 비교해 보세요. 같은 사건이니 어떻게 찾았는지 서로 설명해 주면 더 좋아요.</p>
-    <ol class="team-list">${log.done.map((r) => `<li><b>${esc(r.title)}</b><span class="muted">${clockText(r.sec)}${r.wrong ? ` · 헛다리 ${r.wrong}번` : ""}${r.clue >= 3 ? " · 정답 봄" : r.clue ? ` · 단서 ${r.clue}번` : ""}</span></li>`).join("")}</ol>`;
+    <ol class="team-list">${log.done.map((r) => `<li><b>${esc(r.title)}</b><span class="muted">${clockText(r.sec)}${r.wrong ? ` · 헛다리 ${r.wrong}번` : ""}${r.clue >= 3 ? " · 정답 봄" : r.clue ? ` · 단서 ${r.clue}번` : ""}</span></li>`).join("")}</ol>${compareBox()}`;
+}
+
+// 단체방에 모인 기록을 그대로 붙여 넣으면 빠른 순서로 정리한다. 붙여 넣은 글은 저장하지 않는다.
+// 이름은 카카오톡 PC에서 여러 말풍선을 복사했을 때의 "[이름] [오후 3:02]", 또는 기록 바로 윗줄에서 읽는다.
+function readRecords(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()), out = [];
+  lines.forEach((l, i) => {
+    const code = l.match(/합동 수사 ([A-Z2-9]{4}\d{2})/)?.[1];
+    if (!code) return;
+    const end = lines.findIndex((x, k) => k > i && /합동 수사 [A-Z2-9]{4}\d{2}/.test(x));
+    const body = lines.slice(i + 1, end < 0 ? undefined : end).join("\n");
+    const time = body.match(/기록 (\d+):(\d{2})/), miss = body.match(/헛다리 (\d+)번, 단서 (\d+)번/);
+    if (!time) return;
+    const above = lines.slice(0, i).findLast((x) => x) || "";
+    const name = l.match(/^\[([^\]]+)\] \[(?:오전|오후|AM|PM)?[^\]]*\d:\d{2}[^\]]*\]/)?.[1]
+      || (above.length <= 12 && !/https?:|헛다리|기록 \d|#team/.test(above) ? above : "");
+    const rec = { code, name, sec: +time[1] * 60 + +time[2], wrong: +(miss?.[1] || 0), clue: +(miss?.[2] || 0) };
+    if (!name || !out.some((r) => r.name === name && r.code === code && r.sec === rec.sec)) out.push(rec);
+  });
+  return out;
+}
+const compareBox = () => `<details class="team-compare"><summary>모인 기록 비교하기</summary>
+    <label class="label" for="team-records">단체방의 기록을 모두 붙여 넣어요</label>
+    <textarea id="team-records" class="small-area" rows="6" spellcheck="false" placeholder="지용&#10;[탐정 도일남의 버그 사무소] 합동 수사 K7QF06&#10;기록 6:35"></textarea>
+    <p class="note">기록 바로 윗줄에 이름을 적으면 이름과 함께 보여요. 붙여 넣은 글은 저장하지 않아요.</p>
+    <div id="team-rank" aria-live="polite"></div></details>`;
+function renderRank(text) {
+  const all = readRecords(text), count = (c) => all.filter((r) => r.code === c).length;
+  const code = [...new Set(all.map((r) => r.code))].sort((a, b) => (b === team.code) - (a === team.code) || count(b) - count(a))[0];
+  const list = all.filter((r) => r.code === code).map((r, i) => ({ ...r, name: r.name || i + 1 + "번째 기록" })).sort((a, b) => a.sec - b.sec);
+  $("#team-rank").innerHTML = !text.trim() ? "" : !list.length ? '<p class="warn">기록을 찾지 못했어요. "내 기록 복사"로 복사한 글을 그대로 붙여 넣어 주세요.</p>' :
+    `<ol class="team-list">${list.map((r) => `<li><b>${list.filter((x) => x.sec < r.sec).length + 1}위 ${esc(r.name)}</b><span class="muted">${clockText(r.sec)} · 헛다리 ${r.wrong}번 · 단서 ${r.clue}번</span></li>`).join("")}</ol>
+    ${all.length > list.length ? `<p class="note">번호 ${esc(code)}의 기록만 비교했어요. 다른 번호는 사건이 달라서 뺐어요.</p>` : ""}`;
 }
 
 async function copyText(text, done) {
@@ -118,3 +154,4 @@ document.addEventListener("click", (e) => {
   else if (a === "new") location.hash = "team";
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "team-join") $("[data-team=join]").click(); });
+document.addEventListener("input", (e) => { if (e.target.id === "team-records") renderRank(e.target.value); });
