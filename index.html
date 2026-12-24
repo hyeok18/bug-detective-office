@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>탐정 도일남의 버그 사무소</title>
   <meta name="description" content="고장 난 파이썬 코드를 사건으로 받아 범인 줄을 찾아 고치는 초보자용 디버깅 추리 사이트. 설치도 가입도 없어요.">
-  <meta name="theme-color" content="#050806">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
@@ -21,6 +21,7 @@
   <link rel="icon" href="assets/brown-small.png">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="vendor/fonts/files/neodgm.woff2" as="font" type="font/woff2" crossorigin="anonymous">
   <link rel="preload" href="data/programs.json" as="fetch" crossorigin="anonymous">
   <link rel="preload" href="data/engine.json" as="fetch" crossorigin="anonymous">
   <script>
@@ -29,29 +30,28 @@
   </script>
   <!-- 글꼴 목록은 커서, 첫 화면을 막지 않도록 뒤에서 받는다 -->
   <link id="fonts" rel="stylesheet" href="vendor/fonts/fonts.css" media="print">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   <header class="topbar">
     <a class="brand" href="#home" data-nav="home">
       <img class="duck" src="assets/brown-small.png" alt="" width="40" height="40">
-      <span><span class="prompt">~/</span>탐정 도일남의 버그 사무소<span class="cursor"></span></span>
+      <span>탐정 도일남의 버그 사무소<span class="cursor"></span></span>
     </a>
     <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="menu">메뉴</button>
     <nav class="menu" id="menu">
       <a href="#cases" data-nav="cases">사건 받기</a>
       <a href="#predict" data-nav="predict">결과 맞히기</a>
-      <a href="#class" data-nav="class">수업 자료로 공부</a>
-      <a href="#maker" data-nav="maker">내 코드로 사건 만들기</a>
+      <a href="#class" data-nav="class">수업 자료</a>
+      <a href="#maker" data-nav="maker">사건 만들기</a>
       <a href="#journal" data-nav="journal">수사 일지</a>
       <a href="#dictionary" data-nav="dictionary">에러 사전</a>
       <a href="#tour" data-action="tour">사용법</a>
-      <a href="#hack" data-nav="hack" class="hack">~$ terminal</a>
+      <a href="#hack" data-nav="hack" class="hack">해커 놀이터</a>
     </nav>
   </header>
 
-  <div id="engine-status" role="status" class="engine-status">파이썬 준비 중… 사건은 먼저 시작해도 돼요</div>
   <div id="load-fail" class="in-app hidden" role="alert">
     <p>사건 파일을 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 연결되면 저절로 다시 불러와요.</p>
     <button class="btn small" data-action="reload">다시 불러오기</button>
@@ -63,45 +63,46 @@
   </div>
 
   <main id="main" tabindex="-1">
-    <!-- 홈 -->
+    <!-- 홈: 첫 화면부터 고장 나 있다 (home.js) -->
     <section id="view-home" class="view">
-      <div class="hero">
-        <div class="terminal">
-          <div class="term-bar"><i></i><i></i><i></i><span>doilnam@bug-office: ~/cases</span></div>
-          <div class="term-body">
-            <pre class="boot" id="boot"></pre>
-            <h1 id="hero-title" data-text="어서 오세요, 탐정 도일남!">어서 오세요, 탐정 도일남!</h1>
-            <p class="lead">저는 조수 <b class="duck-name">브라운</b>이에요. 여기는 <b>고장 난 파이썬 코드를 고치며 배우는 곳</b>이에요.
-              틀린 줄(범인)을 찾고, 왜 틀렸는지 고르고, 직접 고치면 사건 해결이에요.</p>
+      <h1 class="sr">탐정 도일남의 버그 사무소</h1>
+      <div class="front" id="front">
+        <div class="crash" id="crash" role="group" aria-label="고장 난 첫 화면 코드"></div>
+        <div class="boot" id="boot"></div>
+        <div class="front-say">
+          <div>
+            <p class="front-line" id="front-line" aria-live="polite"></p>
+            <p class="lead" id="front-lead">여기는 <b>고장 난 파이썬 코드를 고치면서 배우는 곳</b>이에요. 설치도 가입도 없이 바로 할 수 있어요.</p>
             <div class="hero-actions" id="home-new">
               <button class="btn primary" data-action="first-case">첫 사건 맡기</button>
-              <button class="btn" data-action="practice">처음이라면 연습부터 (1분)</button>
-              <button class="btn" data-nav="class">수업 자료 넣고 공부하기</button>
+              <button class="btn" data-action="practice">코딩이 처음이면 1분 연습</button>
             </div>
             <div class="hero-actions hidden" id="home-back">
               <button class="btn primary" data-action="first-case" id="home-continue">이어서 수사하기</button>
               <button class="btn" data-action="daily-case" id="home-daily">오늘의 사건</button>
-              <button class="btn" data-nav="predict">결과 맞히기</button>
-              <div class="home-status" id="home-status"></div>
             </div>
           </div>
+          <img class="hero-duck duck" src="assets/brown.webp" alt="고무오리 조수 브라운" width="330" height="330">
         </div>
-        <div class="hero-duck-wrap">
-          <img class="hero-duck duck" src="assets/brown.webp" alt="고무오리 조수 브라운">
-          <span class="duck-tag">조수 브라운 · online</span>
-        </div>
+        <div class="home-status hidden" id="home-status"></div>
       </div>
-      <div id="home-how">
-      <div class="how">
-        <div class="how-step"><span>1</span><b>접수</b><em>문제 읽기</em><p data-gloss>고장 난 코드와, 원래 나와야 할 결과를 받아요.</p></div>
-        <div class="how-step"><span>2</span><b>조사</b><em>실행해 보기</em><p data-gloss>실행 버튼을 눌러 에러가 나는지 봐요.</p></div>
-        <div class="how-step"><span>3</span><b>지목</b><em>틀린 줄 고르기</em><p data-gloss>틀린 것 같은 줄(범인)을 눌러요.</p></div>
-        <div class="how-step"><span>4</span><b>동기</b><em>틀린 이유 고르기</em><p data-gloss>왜 틀렸는지 보기 세 개 중에 골라요.</p></div>
-        <div class="how-step"><span>5</span><b>체포</b><em>고쳐서 실행하기</em><p data-gloss>직접 고쳐서 결과가 맞으면 해결!</p></div>
-      </div>
-      <p class="note">막히면 언제든 브라운에게 단서(힌트)를 달라고 하세요. 정답을 봐도 벌점은 없어요.
-        대신 같은 종류의 사건이 나중에 다시 찾아와요.</p>
-      </div>
+      <nav class="index" aria-label="차림표">
+        <ol>
+          <li><a href="#cases"><span>1</span><span>사건 받기</span><span>고장 난 코드에서 틀린 줄을 찾아 고쳐요</span></a></li>
+          <li><a href="#predict"><span>2</span><span>결과 맞히기</span><span>실행하지 않고 읽기만 해서 나올 결과를 써요. 모의시험도 있어요</span></a></li>
+          <li><a href="#class"><span>3</span><span>수업 자료로 공부</span><span>교수님 PPT나 PDF를 넣으면 주차별 공부를 만들어 줘요</span></a></li>
+          <li><a href="#maker"><span>4</span><span>사건 만들기</span><span>잘 돌아가는 내 코드를 넣으면 브라운이 몰래 고장 내요</span></a></li>
+          <li><a href="#journal"><span>5</span><span>수사 일지</span><span>잡은 버그와 약한 버그, 기록 백업</span></a></li>
+          <li><a href="#dictionary"><span>6</span><span>에러 사전</span><span>영어로 된 에러 메시지를 우리말로 풀어 놨어요</span></a></li>
+          <li><a href="#team"><span>7</span><span>합동 수사</span><span>여럿이 같은 사건을 동시에 풀고 기록을 비교해요</span></a></li>
+          <li><a href="#hack"><span>8</span><span>해커 놀이터</span><span>쉬는 시간. 아무 키나 마구 쳐 보세요</span></a></li>
+        </ol>
+        <form class="cmd" id="cmd">
+          <label for="cmd-in">번호 또는 에러 메시지 &gt;&gt;</label>
+          <input id="cmd-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+          <p class="cmd-msg" id="cmd-msg" aria-live="polite"></p>
+        </form>
+      </nav>
     </section>
 
     <!-- 사건 고르기 -->
@@ -128,8 +129,8 @@
     <section id="view-case" class="view">
       <div class="case-head">
         <div>
-          <div class="case-tags"><span id="case-concept" class="tag"></span><span id="case-level" class="tag"></span></div>
           <h2 id="case-title" aria-level="1"></h2>
+          <div class="case-tags"><span id="case-concept" class="tag"></span><span id="case-level" class="tag"></span></div>
         </div>
         <ol class="steps" id="case-steps">
           <li data-step="1"><span>접수</span><small>문제 읽기</small></li><li data-step="2"><span>조사</span><small>실행해 보기</small></li><li data-step="3"><span>지목</span><small>틀린 줄 고르기</small></li><li data-step="4"><span>동기</span><small>이유 고르기</small></li><li data-step="5"><span>체포</span><small>고쳐서 실행</small></li>
@@ -162,11 +163,9 @@
           <div class="panel code-panel">
             <div class="panel-bar">
               <h4 id="code-title">사건 코드 <i>고장 난 코드</i></h4>
-              <div class="bar-actions">
-                <button class="btn small" data-action="run-case" id="btn-run">▶ 실행해 보기</button>
-              </div>
             </div>
             <div id="code-view" class="code-view"></div>
+            <button class="btn small" data-action="run-case" id="btn-run">▶ 실행해 보기</button>
             <div id="spots" class="hidden">
               <button class="btn small" data-action="spots" id="btn-spots" aria-controls="spot-options"></button>
               <div id="spot-options" class="options"></div>
@@ -233,6 +232,7 @@
         <h2 aria-level="1">수업 자료로 공부</h2>
         <p class="sub">교수님 자료를 넣으면 그 안의 코드와 개념을 찾아서 <b>주차별 공부</b>를 만들어요.
           개념 보기 → 수업 코드 실행 → 사건 풀기 → 지난주 복습 순서예요.</p>
+        <div class="class-start">
         <div class="dropzone" id="class-dropzone">
           <button class="btn primary" data-action="class-pick">자료 넣기</button>
           <p>PDF, PPTX, 워드(.docx), 한글(.hwpx), 사진·캡처, 실습 파일(.ipynb, .py) · 여러 개를 한꺼번에 넣어도 돼요. 컴퓨터에서는 여기로 끌어다 놓아도 돼요.</p>
@@ -242,6 +242,7 @@
         <div id="class-sample" class="class-sample">
           <button class="btn" data-action="class-sample">예시 자료로 해 보기</button>
           <p class="muted">지금 자료가 없으면, 브라운이 만든 짧은 실습 파일로 먼저 해 보세요.</p>
+        </div>
         </div>
         <div id="class-msg" aria-live="polite"></div>
         <div id="class-review" class="hidden">
@@ -282,7 +283,9 @@
         <div>
           <div class="panel" id="maker-result">
             <h4 aria-level="2">만들어진 사건</h4>
-            <p class="muted">코드를 넣고 <b>사건 만들기</b>를 눌러 주세요.</p>
+            <p class="muted">코드를 넣고 <b>사건 만들기</b>를 누르면 여기에 나와요. 예를 들면 이렇게 고장 내요.</p>
+            <div class="maker-demo"><div class="label">넣은 코드</div><div class="fixline">for i in range(1, 10):</div>
+              <div class="label">브라운이 만든 사건</div><div class="fixline">for i in range(1, 10)</div></div>
           </div>
         </div>
       </div>
@@ -403,23 +406,27 @@
   <div class="toast hidden" id="toast" role="alert"></div>
   <div class="gloss-pop hidden" id="gloss-pop" role="tooltip"></div>
 
-  <button class="mute-btn" id="mute-btn" type="button" aria-pressed="false" title="꽥 소리 켜고 끄기">🔊 소리 켜짐</button>
+  <div class="statusbar">
+    <div id="engine-status" role="status" class="engine-status">파이썬 준비 중. 사건은 먼저 시작해도 돼요</div>
+    <button class="mute-btn" id="mute-btn" type="button" aria-pressed="false" title="꽥 소리 켜고 끄기">소리 켜짐</button>
+  </div>
 
   <footer class="foot">
     <p>Made by <span class="cb">codE bridgE</span> for <span class="you">YOU</span></p>
   </footer>
 
-  <script src="quack.js?v=18"></script>
-  <script src="glossary.js?v=18"></script>
-  <script src="highlight.js?v=18"></script>
-  <script src="app.js?v=18"></script>
-  <script src="cctv.js?v=18"></script>
-  <script src="predict.js?v=18"></script>
-  <script src="exam.js?v=18"></script>
-  <script src="team.js?v=18"></script>
-  <script src="concepts.js?v=18"></script>
-  <script src="class-extract.js?v=18"></script>
-  <script src="class.js?v=18"></script>
-  <script src="extras.js?v=18"></script>
+  <script src="quack.js?v=19"></script>
+  <script src="glossary.js?v=19"></script>
+  <script src="highlight.js?v=19"></script>
+  <script src="app.js?v=19"></script>
+  <script src="home.js?v=19"></script>
+  <script src="cctv.js?v=19"></script>
+  <script src="predict.js?v=19"></script>
+  <script src="exam.js?v=19"></script>
+  <script src="team.js?v=19"></script>
+  <script src="concepts.js?v=19"></script>
+  <script src="class-extract.js?v=19"></script>
+  <script src="class.js?v=19"></script>
+  <script src="extras.js?v=19"></script>
 </body>
 </html>

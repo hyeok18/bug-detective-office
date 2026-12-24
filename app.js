@@ -113,6 +113,7 @@ function setStatus(kind, text) {
   const el = $("#engine-status");
   el.className = "engine-status" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
   if (text) el.textContent = text;
+  else if (kind === "ok") el.textContent = "파이썬 준비 끝";
   else if (kind === "load") el.textContent = "파이썬 엔진을 다시 불러오는 중이에요…";
 }
 
@@ -331,50 +332,9 @@ function say(html) {
 // 다른 파일(길잡이, 수업 자료)이 사건 진행을 알 수 있게 알린다.
 const emit = (type, detail = {}) => document.dispatchEvent(new CustomEvent("bdo:" + type, { detail }));
 
-// 홈 화면의 부팅 로그
-let booted = false;
-function bootHome() {
-  if (booted) return; booted = true;
-  const n = totalSolved(), rank = rankInfo();
-  const lines = [
-    '<span class="muted">$</span> ssh doilnam@bug-office',
-    `<span class="ok">[ OK ]</span> 사건 파일 ${state.programs.length}건, 수배 중인 버그 ${Object.keys(state.kinds).length}종`,
-    n ? `<span class="ok">[ OK ]</span> 신원 확인: ${rank.name} · 해결한 사건 ${n}건`
-      : '<span class="ok">[ OK ]</span> 파이썬 엔진 연결 (브라우저 안에서 실행)',
-    '<span class="warn-t">[ !! ]</span> 고장 난 코드 발견. 탐정 호출 중…',
-  ];
-  typeInto($("#boot"), lines.join("\n"), 140);
-  const t = $("#hero-title");
-  if (n) t.dataset.text = "다시 오셨군요, 탐정 도일남!";
-  t.textContent = REDUCED ? t.dataset.text : "";
-  setTimeout(() => typeInto(t, t.dataset.text, 40), REDUCED ? 0 : 1300);
-}
-
-// 다시 온 탐정에게는 이어서 할 일을 보여 준다.
-function renderHome() {
-  const n = totalSolved();
-  $("#home-new").classList.toggle("hidden", n > 0);
-  $("#home-back").classList.toggle("hidden", !n);
-  $("#home-how").classList.toggle("hidden", n >= 3);
-  if (!n || !state.programs.length) return;
-  const next = state.course.find((c) => solvedIn(c) < CONCEPT_GOAL), rank = rankInfo(n);
-  $("#home-continue").textContent = next ? `이어서 수사하기: ${next}` : "이어서 수사하기";
-  const done = store.data.daily === todayKey();
-  $("#home-daily").textContent = done ? "오늘의 사건 해결함 ✓" : "오늘의 사건";
-  const pct = rank.to ? Math.round((n - rank.from) / (rank.to - rank.from) * 100) : 100;
-  const caught = Object.values(store.data.stats).filter((s) => s.attempts).length;
-  $("#home-status").innerHTML = `
-    <div><span class="label">등급</span><b class="big">${rank.name}</b>
-      <div class="bar wide"><i style="width:${pct}%"></i></div>
-      <span class="muted">${rank.next ? `${rank.next}까지 ${rank.left}건` : "더 오를 곳이 없어요"}</span></div>
-    <div><span class="label">잡은 버그</span><b class="big">${caught} / ${Object.keys(state.kinds).length}종</b>
-      <a href="#journal">현상수배 명단 보기</a></div>
-    <div><span class="label">배운 개념</span><b class="big">${state.course.filter((c) => solvedIn(c) >= CONCEPT_GOAL).length} / ${state.course.length}개</b>
-      <a href="#cases">수사 지도 보기</a></div>`;
-}
-
 function setStep(n) {
   state.cur.step = n;
+  $("#view-case").dataset.step = n;
   $$("#case-steps li").forEach((li) => {
     const s = Number(li.dataset.step);
     li.className = s < n ? "done" : s === n ? "now" : "";
@@ -908,14 +868,15 @@ function renderPrograms() {
   const next = state.course.find((c) => solvedIn(c) < CONCEPT_GOAL);
   $("#program-list").innerHTML = state.course.map((concept, ci) => {
     const list = programsOf(concept), done = solvedIn(concept);
-    const open = innerWidth > 900 || concept === next || (!next && !ci); // 휴대폰에서는 지금 할 곳만 펼친다
+    const open = concept === next || (!next && !ci); // 지금 할 곳만 펼친다
     return `<details class="stage${done >= CONCEPT_GOAL ? " done" : ""}${concept === next ? " next" : ""}"${open ? " open" : ""}>
-      <summary><h3 aria-level="2"><span class="no">${String(ci + 1).padStart(2, "0")}</span> ${esc(concept)}
-        <span class="prog">${"■".repeat(done)}${"□".repeat(list.length - done)}${concept === next ? " 여기부터 해요" : ""}</span></h3></summary>
+      <summary><h3 aria-level="2">${esc(concept)}</h3>
+        <span class="prog">${concept === next ? "여기부터 해요, " : ""}${done ? `${list.length}건 중 ${done}건 해결` : `${list.length}건`}</span></summary>
       <div class="card-grid">${list.map((p) => `
         <button class="card" data-prog="${state.programs.indexOf(p)}">
-          <div class="title">${esc(p.title)}${store.data.solved[p.id] ? ' <span class="tick" title="해결함">✓</span>' : ""}</div>
-          <div class="meta">의뢰인: ${esc(p.client)}</div>
+          <span class="title">${esc(p.title)}</span>
+          <span class="meta">${esc(p.client)}</span>
+          <span class="state">${store.data.solved[p.id] ? "해결함" : ""}</span>
         </button>`).join("")}</div>
     </details>`;
   }).join("");
@@ -923,10 +884,9 @@ function renderPrograms() {
   $("#my-files-title").classList.toggle("hidden", !mine.length);
   $("#my-program-list").innerHTML = mine.map((p, i) => `
     <div class="card" data-myprog="${i}" role="button" tabindex="0">
-      <button class="del" data-delmy="${i}" title="삭제">삭제</button>
-      <div class="concept">내 코드</div>
-      <div class="title">${esc(p.title)}</div>
-      <div class="meta">${new Date(p.created).toLocaleDateString("ko-KR")} 저장</div>
+      <span class="title">${esc(p.title)}</span>
+      <span class="meta">${new Date(p.created).toLocaleDateString("ko-KR")} 저장</span>
+      <button class="del" data-delmy="${i}">지우기</button>
     </div>`).join("");
 }
 
@@ -1095,13 +1055,11 @@ const exampleHTML = (code, line, mark) => `<div class="label">${mark === "bad" ?
 // 코랩의 파이썬은 이 사이트의 파이썬보다 조금 옛것이라 같은 에러를 다르게 말하기도 한다. [코랩의 말, 여기의 말]
 const OLD_WORDS = [["is an invalid keyword argument", "unexpected keyword argument"], ["arg is an empty sequence", "is empty"],
   ["keyboardinterrupt", "toolong"]]; // 끝나지 않는 코드를 코랩에서 정지 버튼으로 멈추면 KeyboardInterrupt가 나온다
-function renderDictionary() {
-  renderTerms();
-  let q = ($("#dict-search").value || "").trim().toLowerCase();
+function findErrors(text) {
+  let q = (text || "").trim().toLowerCase();
   for (const [theirs, ours] of OLD_WORDS) q = q.replace(theirs, ours);
-  const met = store.data.errorsMet;
   const pasted = new Set(); // 메시지를 통째로 붙여 넣으면 가장 꼭 맞는 풀이 하나만
-  const items = state.errorGuide.filter((g) => {
+  return state.errorGuide.filter((g) => {
     if (!q) return true;
     const hay = (g.type + " " + g.needle + " " + g.title + " " + g.body).toLowerCase();
     if (hay.includes(q)) return true;
@@ -1110,11 +1068,14 @@ function renderDictionary() {
     pasted.add(g.type);
     return true;
   });
+}
+function renderDictionary() {
+  renderTerms();
+  const q = $("#dict-search").value, items = findErrors(q), met = store.data.errorsMet;
   $("#dict-list").innerHTML = items.map((g) => {
     const m = met[g.type + "|" + g.title];
-    return `<details class="dict-item"${q ? " open" : ""}><summary class="head">${m ? '<span class="met-dot"></span>' : ""}
-      <span class="type">${esc(g.type)}</span>${g.needle ? `<span class="needle">"${esc(g.needle)}"</span>` : ""}
-      <span class="title">${esc(g.title)}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
+    return `<details class="dict-item"${q.trim() ? " open" : ""}><summary class="head"><span class="type">${m ? '<span class="met-dot"></span> ' : ""}${esc(g.type)}</span>
+      <span class="title">${esc(g.title)}${g.needle ? `<span class="needle">${esc(g.needle)}</span>` : ""}</span>${m ? `<span class="met">사건에서 ${m.count}번 만남</span>` : ""}</summary>
       <p>${glossHTML(esc(g.body))}</p>${g.bad ? `<div class="dict-ex"><div>${exampleHTML(g.bad, g.line, "bad")}</div><div>${exampleHTML(g.good, changedLine(g.bad, g.good), "good")}</div></div>` : ""}</details>`;
   }).join("") || '<p class="muted">찾는 에러가 없어요. 에러 종류(예: TypeError)로 검색해 보세요.</p>';
 }

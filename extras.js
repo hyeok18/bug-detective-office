@@ -129,10 +129,6 @@ document.addEventListener("keydown", (e) => {
   if (!$("#tour").classList.contains("hidden")) closeTour();
   else if (coach.on) endCoach();
 });
-window.addEventListener("load", () => {
-  const h = location.hash.slice(1);
-  if ($("#in-app").classList.contains("hidden") && !keep.get(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
-});
 
 // ------------------------------------------------------------------
 // 2. 해커 놀이터: 아무 키나 치면 코드가 쏟아지고, 특정 명령어엔 반응한다.
@@ -450,7 +446,7 @@ const MUTE_KEY = "bug-detective-office-muted";
 let muted = keep.get(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
-  b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
+  b.innerHTML = muted ? "소리 꺼짐" : "소리 켜짐";
   b.setAttribute("aria-label", muted ? "꽥 소리 꺼짐" : "꽥 소리 켜짐");
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
@@ -596,5 +592,5 @@ document.addEventListener("click", (e) => {
   if (a === "open-outside") {
     location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
     setTimeout(() => $("#in-app-help").classList.remove("hidden"), 1200);
-  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); if (!keep.get(TOUR_KEY) && location.hash.length < 2) openTour(); }
+  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); }
 });
