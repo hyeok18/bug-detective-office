@@ -48,7 +48,8 @@ class Cases(unittest.TestCase):
                     self.assertFalse(d.check_fix(c["code"], c["expected"], p["inputs"])["solved"])
                     if c["kind"] in ("global", "reset"):
                         continue      # 줄을 옮기거나 새로 넣어야 하는 사건
-                    lines[c["culprits"][0] - 1] = c["original"]
+                    n = c["culprits"][0] - 1
+                    lines[n:n + len(c["culprits"])] = c["original"].split("\n")
                     self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], p["inputs"])["solved"])
 
     def test_student_code(self):
@@ -62,7 +63,8 @@ class Cases(unittest.TestCase):
                     if c["kind"] in ("global", "reset"):
                         continue
                     lines = c["code"].rstrip("\n").split("\n")
-                    lines[c["culprits"][0] - 1] = c["original"]
+                    n = c["culprits"][0] - 1
+                    lines[n:n + len(c["culprits"])] = c["original"].split("\n")
                     self.assertTrue(d.check_fix("\n".join(lines) + "\n", c["expected"], inputs)["solved"])
 
     def test_first_clue_matches_what_the_student_sees(self):

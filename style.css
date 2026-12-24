@@ -493,7 +493,9 @@ body.hack-mode .mute-btn { bottom: 8px; }
 .snip summary::-webkit-details-marker { display: none; }
 .snip summary::before { content: "▸ "; color: var(--dim); }
 .snip[open] summary::before { content: "▾ "; }
-.snip summary input { accent-color: var(--neon); width: 17px; height: 17px; vertical-align: -3px; }
+.snip summary input { vertical-align: -1px; margin-right: 6px; }
+.more-concepts { margin: 0 0 22px; }
+.more-concepts summary { cursor: pointer; color: var(--neon); font-size: 14px; padding: 8px 0; }
 .snip summary code { font-family: var(--mono); color: var(--code-ink); }
 .snip-state { font-family: var(--sans); font-weight: 700; font-size: 13px; }
 .snip.ok .snip-state { color: var(--neon); }
@@ -673,7 +675,8 @@ body.cctv-on { overflow: hidden; }
   .topics { flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px 18px; padding: 0 16px 6px; scrollbar-width: none; }
   .topic { white-space: nowrap; padding: 9px 0; }
   .wanted-grid { grid-template-columns: repeat(2, 1fr); gap: 22px 18px; }
-  .stats { gap: 20px 32px; }
+  .stats { gap: 20px; }
+  #journal-summary { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 12px; }
   .stat .num { font-size: 32px; }
   .home-status { gap: 18px 34px; }
   .mute-btn span { display: none; }

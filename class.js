@@ -180,10 +180,10 @@ function saveMaterials() {
 // ------------------------------------------------------------------
 // 3. 주차 목록
 // ------------------------------------------------------------------
-// 이번 주에 처음 나온 개념을 앞에, 이미 배운 개념은 뒤에 놓고 다섯 개까지만 보여 준다.
-function weekConcepts(w) {
+// 이번 주에 처음 나온 개념을 앞에, 이미 배운 개념은 뒤에 놓고 다섯 개까지만 펼쳐 보여 준다.
+function weekConcepts(w, from = 0, to = 5) {
   const before = new Set(weeks().filter((x) => x.week < w.week).flatMap((x) => x.concepts.filter((c) => c.score >= 4).map((c) => c.id)));
-  return w.concepts.slice().sort((a, b) => (before.has(a.id) - before.has(b.id)) || b.score - a.score).slice(0, 5)
+  return w.concepts.slice().sort((a, b) => (before.has(a.id) - before.has(b.id)) || b.score - a.score).slice(from, to)
     .map((c) => ({ ...CONCEPTS.find((x) => x.id === c.id), at: c.at, old: before.has(c.id) }));
 }
 function weekPrograms(w) { // 그 주 코드로 만든 사건이 모자라면 같은 개념의 기본 사건으로 채운다
@@ -223,15 +223,18 @@ function renderWeek(w) {
   const cs = weekConcepts(w), tick = (ok) => (ok ? '<span class="tick">✓</span>' : "");
   let no = 0;
   const head = (name, ok) => `<h3><span class="muted">${++no}.</span> ${name} ${tick(ok)}</h3>`;
+  const card = (c) => `<div class="concept"><h5>${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
+        <p>${glossHTML(esc(c.say))}</p><pre class="ex">${esc(c.example)}</pre>
+        <p class="trap"><b>자주 하는 실수</b> ${esc(c.trap)}</p>
+        <button class="btn small" data-action="class-try" data-concept="${c.id}">이 예시 실행해 보기</button></div>`;
+  const more = weekConcepts(w, 5, 99);
   $("#class-week").innerHTML = `
     <p><a href="#class">← 주차 목록</a></p>
     <h2>${w.week}주차 공부</h2>
     <p class="sub">${w.files.map(esc).join(", ")}</p>
     <section class="wk">${head("이번 주 개념", w.read)}
-      ${cs.map((c) => `<div class="concept"><h5>${esc(c.name)}${c.old ? ' <span class="muted">(앞에서 배움)</span>' : ""}${c.at ? ` <span class="muted">자료 ${esc(c.at)}</span>` : ""}</h5>
-        <p>${glossHTML(esc(c.say))}</p><pre class="ex">${esc(c.example)}</pre>
-        <p class="trap"><b>자주 하는 실수</b> ${esc(c.trap)}</p>
-        <button class="btn small" data-action="class-try" data-concept="${c.id}">이 예시 실행해 보기</button></div>`).join("") || '<p class="muted">자료에서 아는 개념을 못 찾았어요.</p>'}
+      ${cs.map(card).join("") || '<p class="muted">자료에서 아는 개념을 못 찾았어요.</p>'}
+      ${more.length ? `<details class="more-concepts"><summary>함께 나온 개념 ${more.length}개: ${more.map((c) => esc(c.name)).join(", ")}</summary>${more.map(card).join("")}</details>` : ""}
       ${w.read ? "" : '<button class="btn" data-action="class-read">다 읽었어요</button>'}
     </section>
     <section class="wk" id="wk-run">${head("수업 코드 실행해 보기", w.ran.length > 0)}

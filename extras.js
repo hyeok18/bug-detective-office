@@ -38,10 +38,10 @@ const PRACTICE_MOTIVES = [
   { text: "한글을 써서", correct: false },
 ];
 
-// target: 비출 곳, wait: 이 일이 일어나면 다음으로(없으면 '다음' 버튼), retry: 틀렸을 때 할 말
+// target: 비출 곳, show: 함께 보여 줄 곳, wait: 이 일이 일어나면 다음으로(없으면 '다음' 버튼), retry: 틀렸을 때 할 말
 const COACH = [
   { target: "#request-panel", text: "문제 설명이에요. <b>원래 나와야 할 결과</b>처럼 나오게 고치면 돼요." },
-  { target: "#btn-run", text: "코드가 고장 났대요. 일단 이 버튼을 눌러 <b>실행</b>해 볼까요?", wait: "ran" },
+  { target: "#btn-run", show: "#code-view", text: "코드가 고장 났대요. 일단 <b>▶ 실행해 보기</b>를 눌러 볼까요?", wait: "ran" },
   { target: "#scene-panel", text: "빨간 영어가 <b>에러</b>예요. 파이썬이 '못 읽겠어요' 하고 멈춘 거예요. 영어는 몰라도 돼요. 바로 아래에 제가 쉽게 풀어 놨어요." },
   { target: "#code-view", text: "두 줄을 비교해 보세요. 어느 줄이 틀렸을까요? <b>그 줄을 눌러 보세요.</b>", wait: "picked",
     retry: { "wrong-pick": "그 줄은 멀쩡해요! 따옴표(\") 개수를 세어 보세요. 한쪽에만 있는 줄이 있어요." } },
@@ -84,7 +84,11 @@ function coachStep(i) {
 function coachPlace() {
   if (!coach.on) return;
   coach.raf = requestAnimationFrame(coachPlace);
-  const r = $(COACH[coach.i].target).getBoundingClientRect();
+  // show가 있으면 그것까지 한 구멍에 담아, 말이 코드를 가리지 않게 한다
+  const boxes = [COACH[coach.i].target, COACH[coach.i].show].filter(Boolean).map((q) => $(q).getBoundingClientRect());
+  const side = (f, k) => f(...boxes.map((b) => b[k]));
+  const r = { left: side(Math.min, "left"), top: side(Math.min, "top"), right: side(Math.max, "right"), bottom: side(Math.max, "bottom") };
+  r.width = r.right - r.left; r.height = r.bottom - r.top;
   const hole = $("#coach-hole"), box = $("#coach");
   const vw = document.documentElement.clientWidth, vh = window.visualViewport ? visualViewport.height : innerHeight;
   const pad = 8, bh = box.offsetHeight, bw = box.offsetWidth;

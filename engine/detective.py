@@ -136,7 +136,7 @@ def _runtime_error_info(e):
         if tb.tb_frame.f_code.co_filename == CASE_FILENAME:
             line = tb.tb_lineno
         tb = tb.tb_next
-    msg = str(e)
+    msg = str(e).replace("[Errno 44]", "[Errno 2]")  # 브라우저 파이썬만 번호가 달라서, 학생이 컴퓨터에서 볼 번호로 맞춘다
     return {
         "type": type(e).__name__,
         "message": msg,
@@ -864,11 +864,125 @@ def mut_method_def(src, tree, lines):
     return cands
 
 
+def _numbers_only(node):
+    """글자가 섞이지 않은 계산인지(글자 상수, str 호출, 목록이 없는지) 대충 본다."""
+    for n in ast.walk(node):
+        if isinstance(n, ast.Constant) and not isinstance(n.value, (int, float)):
+            return False
+        if isinstance(n, (ast.List, ast.Dict, ast.Tuple, ast.JoinedStr)):
+            return False
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("str", "input", "list"):
+            return False
+    return True
+
+
+def _swap_between(lines, left, right, old, new_op):
+    """왼쪽 식과 오른쪽 식 사이에 있는 기호만 바꾼다."""
+    a, b = _node_span(lines, left), _node_span(lines, right)
+    if not a or not b or a[0] != b[0]:
+        return None
+    pos = lines[a[0] - 1][a[2]:b[1]].find(old)
+    if pos < 0:
+        return None
+    return a[0], _replace(lines, a[0], a[2] + pos, a[2] + pos + len(old), new_op)
+
+
+def mut_flip(src, tree, lines):
+    """크다(>)와 작다(<)의 방향을 거꾸로 쓰는 실수."""
+    flip = {ast.Gt: (">", "<"), ast.Lt: ("<", ">"), ast.GtE: (">=", "<="), ast.LtE: ("<=", ">=")}
+    cands = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in flip:
+            got = _swap_between(lines, node.left, node.comparators[0], *flip[type(node.ops[0])])
+            if got:
+                cands.append(_cand("compare_flip", [got[0]], got[1], lines[got[0] - 1]))
+    return cands
+
+
+def mut_op(src, tree, lines):
+    """빼야 할 때 더하고, 곱해야 할 때 더하는 실수."""
+    cands = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Sub, ast.Mult)) and _numbers_only(node):
+            got = _swap_between(lines, node.left, node.right, "-" if isinstance(node.op, ast.Sub) else "*", "+")
+            if got:
+                cands.append(_cand("wrong_op", [got[0]], got[1], lines[got[0] - 1]))
+    return cands
+
+
+def mut_start(src, tree, lines):
+    """합계나 개수를 0이 아니라 1에서 시작하는 실수."""
+    grown = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+            grown.add(node.target.id)
+        elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.BinOp) \
+                and any(isinstance(n, ast.Name) and n.id == node.targets[0].id for n in ast.walk(node.value)):
+            grown.add(node.targets[0].id)
+    cands = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in grown \
+                and isinstance(node.value, ast.Constant) and type(node.value.value) is int and node.value.value in (0, 1):
+            row, c0, c1 = _node_span(lines, node.value)
+            cands.append(_cand("start_value", [row], _replace(lines, row, c0, c1, str(1 - node.value.value)), lines[row - 1]))
+    return cands
+
+
+def mut_index_one(src, tree, lines):
+    """번호를 0이 아니라 1부터 세는 실수."""
+    cands = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and type(node.slice.value) is int \
+                and node.slice.value >= 0:
+            span = _node_span(lines, node.slice)
+            if span:
+                row, c0, c1 = span
+                cands.append(_cand("index_one", [row], _replace(lines, row, c0, c1, str(node.slice.value + 1)), lines[row - 1]))
+    return cands
+
+
+def mut_return_early(src, tree, lines):
+    """return을 반복 안에 넣어, 첫 바퀴에 함수가 끝나 버리는 실수."""
+    cands = []
+    for func in ast.walk(tree):
+        if not isinstance(func, ast.FunctionDef):
+            continue
+        for loop, ret in zip(func.body, func.body[1:]):
+            if isinstance(loop, (ast.For, ast.While)) and isinstance(ret, ast.Return) and ret.lineno == ret.end_lineno \
+                    and loop.body[0].lineno > loop.lineno:
+                row, text = ret.lineno, lines[ret.lineno - 1]
+                new = "".join(lines[:row - 1]) + _indent_of(lines[loop.body[0].lineno - 1]) + text.lstrip(" \t") + "".join(lines[row:])
+                cands.append(_cand("return_early", [row], new, text))
+    return cands
+
+
+def mut_order(src, tree, lines):
+    """만들기 전에 먼저 쓰는 실수: 이어진 두 줄의 순서가 바뀜."""
+    names = lambda node, ctx: {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ctx)}
+    cands = []
+    for parent in ast.walk(tree):
+        body = getattr(parent, "body", None)
+        if not isinstance(body, list):
+            continue
+        for a, b in zip(body, body[1:]):
+            if not isinstance(a, (ast.Assign, ast.AugAssign)) or not isinstance(b, (ast.Assign, ast.AugAssign, ast.Expr)) \
+                    or a.lineno != a.end_lineno or b.lineno != b.end_lineno or b.lineno != a.lineno + 1:
+                continue
+            if not names(a, ast.Store) & names(b, ast.Load):
+                continue
+            row = a.lineno
+            new = list(lines)
+            new[row - 1], new[row] = lines[row], lines[row - 1]
+            cands.append(_cand("line_order", [row, row + 1], "".join(new), lines[row - 1] + lines[row]))
+    return cands
+
+
 MUTATORS = [mut_colon, mut_quote, mut_paren, mut_comma, mut_capital, mut_infinite, mut_indent, mut_indent_in, mut_bracket,
             mut_eq_assign, mut_convert, mut_name_typo, mut_quoted_var, mut_boundary, mut_logic_word, mut_elif,
             mut_div, mut_range, mut_range_step, mut_accum, mut_reset, mut_index, mut_key,
             mut_no_call, mut_args, mut_return, mut_global, mut_readline, mut_file_mode, mut_except,
-            mut_self, mut_method_def]
+            mut_self, mut_method_def,
+            mut_flip, mut_op, mut_start, mut_index_one, mut_return_early, mut_order]
 
 
 # ---------------------------------------------------------------------------
@@ -1019,7 +1133,7 @@ KINDS = {
     "reset": {
         "name": "자꾸 처음으로 사건", "concept": "반복문·누적",
         "clue1": "에러는 없는데 결과가 달라요. 마지막 값만 남은 것처럼 보이지 않나요?",
-        "clue1_error": "이름이 없다고 하는데 만드는 줄은 있어요. 그 줄이 언제 실행되는지 봐요.",
+        "clue1_error": "에러가 난 줄에서 쓰는 값을, 처음에 준비하는 줄이 있어요. 그 줄이 몇 번 실행되는지 봐요.",
         "clue2": "0이나 빈 리스트로 준비하는 줄이 반복 안에 있는지 밖에 있는지 봐요.",
         "motive": "처음 한 번만 해야 할 준비를 반복 안에 넣어서 돌 때마다 처음 값으로 돌아가서",
         "lesson": "total = 0 이나 결과 = [] 같은 준비는 반복이 시작되기 전에 한 번만 해요.",
@@ -1133,6 +1247,54 @@ KINDS = {
         "motive": "클래스 안 함수(메서드)의 첫 번째 자리에 self가 없어서",
         "lesson": "클래스 안의 함수는 첫 번째 매개변수로 self를 받아요. 부를 때는 안 적어도 파이썬이 객체 자신을 넣어 줘요.",
     },
+    "compare_flip": {
+        "name": "거꾸로 본 부등호 사건", "concept": "조건문",
+        "clue1": "에러는 없는데, 골라야 할 것과 고르지 말아야 할 것이 뒤바뀌었어요.",
+        "clue1_error": "에러가 난 줄은 피해자일 수 있어요. 그 줄까지 오게 만든 조건을 봐요.",
+        "clue2": "부등호가 있는 줄을 '~보다 크면', '~보다 작으면'이라고 소리 내어 읽어 봐요.",
+        "motive": "부등호의 방향이 거꾸로라 조건이 반대로 판단돼서",
+        "lesson": "a > b는 'a가 b보다 크다', a < b는 'a가 b보다 작다'예요. 벌어진 쪽이 큰 쪽이에요.",
+    },
+    "wrong_op": {
+        "name": "엉뚱한 계산 기호 사건", "concept": "연산자",
+        "clue1": "에러는 없는데 계산한 값이 달라요. 원래 나와야 할 값을 손으로 한번 계산해 봐요.",
+        "clue1_error": "에러가 난 줄이나, 거기 쓰인 값을 만든 줄에서 계산하는 곳을 찾아봐요.",
+        "clue2": "계산하는 줄의 +, -, * 가 하려던 일과 맞는지 봐요.",
+        "motive": "빼거나 곱해야 하는데 더하기(+)를 써서 값이 달라져서",
+        "lesson": "계산 기호 하나가 틀려도 파이썬은 에러를 내지 않아요. 작은 숫자를 넣고 손으로 계산한 값과 비교하면 바로 보여요.",
+    },
+    "start_value": {
+        "name": "잘못된 출발선 사건", "concept": "반복문·누적",
+        "clue1": "에러는 없는데 값이 조금 어긋나요. 차이가 얼마인지 세어 봐요.",
+        "clue1_error": "에러가 난 줄은 피해자일 수 있어요. 거기 쓰인 번호가 몇에서 시작했는지 봐요.",
+        "clue2": "세거나 더하는 변수가 맨 처음 어떤 값에서 출발하는지 봐요.",
+        "motive": "세기 시작하는 처음 값이 틀려서 끝까지 어긋나서",
+        "lesson": "개수와 합계는 아직 아무것도 없으니 0에서 시작해요. 1번부터 번호를 매길 때는 1에서 시작하고요.",
+    },
+    "index_one": {
+        "name": "1부터 센 번호 사건", "concept": "리스트·문자열",
+        "clue1": "에러는 없는데 옆에 있는 값이 나왔어요.",
+        "clue1_error": "에러가 난 줄은 피해자일 수 있어요. 번호가 몇까지 있는지 세어 봐요. 첫 칸이 몇 번이죠?",
+        "clue2": "대괄호 [ ] 속 번호를 봐요. 파이썬은 첫 번째를 몇 번이라고 부르나요?",
+        "motive": "번호는 0부터인데 한 칸 뒤의 번호를 써서",
+        "lesson": "파이썬의 번호는 0부터예요. 첫 번째는 [0], 두 번째는 [1]이에요.",
+    },
+    "return_early": {
+        "name": "너무 빨리 퇴근한 함수 사건", "concept": "함수",
+        "clue1": "에러는 없는데, 반복을 다 하지 않고 답을 내놓은 것 같아요.",
+        "clue1_error": "에러가 난 줄은 피해자일 수 있어요. 함수가 준 값이 제대로 된 값인지 봐요.",
+        "clue2": "return이 반복 안에 있는지 밖에 있는지, 들여쓰기를 봐요.",
+        "motive": "return이 반복 안에 있어서 첫 바퀴에 함수가 끝나 버려서",
+        "lesson": "return을 만나면 함수는 그 자리에서 끝나요. 다 모은 다음에 돌려주려면 return을 반복 밖에 둬요.",
+    },
+    "line_order": {
+        "name": "순서 뒤바뀐 두 줄 사건", "concept": "실행 순서",
+        "clue1": "에러는 없는데 한 박자 늦은 값이 나왔어요. 값을 언제 바꾸고 언제 쓰는지 봐요.",
+        "clue1_error": "에러가 난 줄에 필요한 것을 만드는 줄은 분명히 있어요. 위에서 아래로 한 줄씩 따라가 봐요.",
+        "clue2": "이어진 두 줄 중에, 순서를 바꿔야 말이 되는 곳이 있어요.",
+        "motive": "값을 만들거나 바꾸는 줄보다 그 값을 쓰는 줄이 먼저 와서",
+        "lesson": "파이썬은 위에서 아래로 한 줄씩 실행해요. 값은 쓰기 전에 먼저 만들어져 있어야 해요.",
+    },
 }
 
 
@@ -1230,6 +1392,8 @@ ERROR_GUIDE = [
      "a, b = 값 처럼 쓸 때는 왼쪽 이름 개수와 오른쪽 값 개수가 같아야 해요."),
     ("ValueError", "not in list", "리스트에 없는 값이에요",
      "remove()나 index()에 넣은 값이 리스트에 있는지 먼저 in으로 확인하세요."),
+    ("ValueError", "closed file", "이미 닫은 파일이에요",
+     "close()로 닫은 파일은 다시 열기(open) 전에는 읽거나 쓸 수 없어요. open 줄이 먼저 실행되는지 봐요."),
     ("ValueError", "", "값이 알맞지 않아요",
      "자료형은 맞는데 값이 함수가 받을 수 없는 값이에요."),
     ("IndexError", "pop from empty", "빈 리스트에서 꺼내려 했어요",
@@ -1350,6 +1514,12 @@ SIMILAR = [
     {"accum", "indent_logic"},
     {"init_name", "arg_missing"},
     {"paren", "no_call"},
+    {"compare_flip", "boundary", "and_or"},
+    {"wrong_op", "division", "accum", "convert"},
+    {"start_value", "accum", "reset", "range_end", "boundary"},
+    {"index_one", "index_over", "range_end", "start_value"},
+    {"return_early", "return_print", "indent_logic", "indent_in", "indent_out"},
+    {"line_order", "name_typo", "reset", "global", "capital"},
 ]
 
 

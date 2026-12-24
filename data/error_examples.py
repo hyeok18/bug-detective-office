@@ -47,6 +47,7 @@ EXAMPLES = {
     "소수로 바꿀 수 없는 글자예요": ("h = float(\"170cm\")\n", "h = float(\"170\")\n"),
     "나눠 담을 개수가 안 맞아요": ("a, b = [1, 2, 3]\n", "a, b, c = [1, 2, 3]\n"),
     "리스트에 없는 값이에요": ("fruits = [\"사과\"]\nfruits.remove(\"배\")\n", "fruits = [\"사과\"]\nif \"배\" in fruits:\n    fruits.remove(\"배\")\n"),
+    "이미 닫은 파일이에요": ("f = open(\"memo.txt\", \"w\")\nf.close()\nf.write(\"우유\")\n", "f = open(\"memo.txt\", \"w\")\nf.write(\"우유\")\nf.close()\n"),
     "값이 알맞지 않아요": ("nums = []\nprint(max(nums))\n", "nums = [3, 7]\nprint(max(nums))\n"),
     "빈 리스트에서 꺼내려 했어요": ("line = []\nline.pop()\n", "line = []\nif line:\n    line.pop()\n"),
     "없는 번호를 꺼냈어요": ("a = [10, 20, 30]\nprint(a[3])\n", "a = [10, 20, 30]\nprint(a[2])\n"),

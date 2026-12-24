@@ -167,11 +167,12 @@ async function recordCard() {
   nums.forEach(([n, cap], i) => { const x = [72, 310, 548, 846][i]; text(String(n), x, 440, 68, "#39ff7a", { font: mono, weight: 700, glow: 16 }); text(cap, x, 486, 27, "#c9f5d4"); });
   g.fillStyle = "#1c3324"; g.fillRect(72, 540, W - 144, 2);
   text("현상수배 명단", 72, 604, 34, "#ffffff", { weight: 700 });
-  Object.keys(state.kinds).forEach((k, i) => {
-    const x = 72 + (i % 7) * 136, y = 690 + Math.floor(i / 7) * 104, got = caught.includes(k);
+  const all = Object.keys(state.kinds), gap = Math.min(104, 480 / Math.max(1, Math.ceil(all.length / 7) - 1)); // 종류가 늘어도 아래 글과 겹치지 않게
+  all.forEach((k, i) => {
+    const x = 72 + (i % 7) * 136, y = 682 + Math.floor(i / 7) * gap, got = caught.includes(k);
     const label = GLYPHS[k] || "?";
     let size = 40; g.font = `700 ${size}px ${mono}`;
-    while (g.measureText(label).width > 118) g.font = `700 ${--size}px ${mono}`;
+    while (g.measureText(label).width > 112) g.font = `700 ${--size}px ${mono}`;
     text(label, x, y, size, got ? "#39ff7a" : "#2b4a37", { font: mono, weight: 700, glow: got ? 12 : 0 });
     if (got) text("체포", x, y + 32, 20, "#ff4f5e", { weight: 700 });
   });

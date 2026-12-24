@@ -494,6 +494,8 @@ const WRONG_RETORTS = [
   "그 줄은 무죄 같아요. 에러 메시지나 결과가 달라진 곳을 다시 봐요.",
 ];
 
+// 순서가 뒤바뀐 사건은 두 줄이 함께 범인이다
+const culpritText = (c) => (c.culprits.length > 1 ? `${c.culprits.join("번째, ")}번째 줄의 순서가 바뀌었어요` : `${c.culprits[0]}번째 줄이 틀렸어요`);
 function pickLine(n) {
   const cur = state.cur;
   if (!cur || cur.step !== 3) return;
@@ -561,7 +563,7 @@ function goArrest(message) {
   $("#editor-wrap").classList.remove("hidden");
   $("#btn-run").classList.add("hidden");
   $("#code-view").classList.add("hidden");
-  $("#code-title").textContent = "직접 고치기 (" + cur.c.culprits[0] + "번째 줄이 틀렸어요)";
+  $("#code-title").textContent = "직접 고치기 (" + culpritText(cur.c) + ")";
   const ed = $("#editor");
   setEditor(ed, cur.c.code);
   renderCode(cur.c.code, currentMarks());
@@ -593,8 +595,31 @@ async function checkFix() {
   if (res.solved) { cur.practice ? solvePractice() : solve(code); return; }
   emit("fix-fail");
   if (COARSE) $("#scene-panel").scrollIntoView({ behavior: "smooth", block: "center" });
-  if (!res.run.ok) say("아직 에러가 나요. 아래 <b>실행 결과</b>를 보고 다시 고쳐 봐요.");
-  else say("에러는 사라졌는데 결과가 아직 달라요. 나와야 할 결과와 비교해 보세요.");
+  say(fixAdvice(cur.c, code, res.run));
+}
+
+// 아직 덜 고친 코드에, 어디까지 맞았는지 알려 준다. 정답은 말하지 않는다.
+function fixAdvice(c, code, run) {
+  const tidy = (t) => t.replace(/\s+$/, "").split("\n").map((l) => l.trimEnd());
+  const before = tidy(c.code), now = tidy(code), squash = (t) => t.replace(/\s+/g, "");
+  if (before.join("\n") === now.join("\n")) return `아직 바뀐 곳이 없어요. <b>${c.culprits.join(", ")}번째 줄</b>을 고친 다음 실행해요.`;
+  if (before.length === now.length) {
+    const touched = now.flatMap((l, i) => (l !== before[i] ? [i + 1] : []));
+    const extra = touched.filter((n) => !c.culprits.includes(n));
+    if (extra.length === touched.length && c.culprits.length === 1 && c.kind !== "reset") return `<b>${extra.join(", ")}번째 줄</b>을 바꾸셨는데, 범인은 <b>${c.culprits[0]}번째 줄</b>이에요. 처음 코드로 되돌리고 그 줄을 고쳐 봐요.`;
+    if (extra.length && !run.ok && extra.includes(run.error?.line)) return `범인 줄은 고쳤는데, 함께 바뀐 <b>${run.error.line}번째 줄</b>에서 에러가 나요. 그 줄은 원래대로 두어도 돼요.`;
+  }
+  if (!run.ok) {
+    const same = c.error && run.error?.type === c.error.type && run.error.message === c.error.message && run.error.line === c.error.line;
+    return same ? "처음과 <b>똑같은 에러</b>가 나요. 아직 원인이 그대로 남아 있다는 뜻이에요. 단서를 하나 받아 봐도 좋아요."
+      : c.error ? "에러가 <b>다른 것으로 바뀌었어요</b>. 하나는 움직였다는 뜻이에요! 아래 새 에러를 읽어 봐요."
+        : "이번에는 새 에러가 생겼어요. 아래 <b>실행 결과</b>를 보고, 방금 고친 줄을 다시 봐요.";
+  }
+  const out = run.output || "";
+  if (squash(out) === squash(c.expected)) return "거의 다 왔어요! 글자는 모두 맞고 <b>띄어쓰기나 줄 바꿈</b>만 달라요.";
+  if (squash(out).toLowerCase() === squash(c.expected).toLowerCase()) return "거의 다 왔어요! <b>대문자와 소문자</b>만 달라요.";
+  if (!c.error && out === c.actual) return "결과가 처음과 <b>똑같아요</b>. 방금 바꾼 곳은 결과에 영향을 주지 않았어요.";
+  return `${c.error ? "에러는 사라졌어요! 그런데 " : ""}결과의 <b>${firstDiff(c.expected, out) + 1}번째 줄</b>부터 달라요. 그 줄을 만드는 코드를 찾아봐요.`;
 }
 
 // 연습 사건은 기록에 남기지 않는다.
@@ -626,7 +651,8 @@ function solve(code) {
   const before = rankInfo(totalSolved() - 1), rank = rankInfo();
   emit("case-solved", { opts: cur.opts, prog: cur.prog, kind: cur.c.kind });
   const info = state.kinds[cur.c.kind] || {};
-  const bugLine = cur.c.code.replace(/\n$/, "").split("\n")[cur.c.culprits[0] - 1] || "";
+  const codeLines = cur.c.code.split("\n"), bugLines = cur.c.culprits.map((n) => codeLines[n - 1] || "");
+  const fixLines = (kind, lines) => lines.map((l) => `<div class="fixline ${kind}">${highlightLine(l)}</div>`).join("");
   $("#motive-panel").classList.add("hidden");
   $("#btn-clue").classList.add("hidden");
   if (!cur.clue) $("#clue-panel").classList.add("hidden");
@@ -636,8 +662,8 @@ function solve(code) {
     <h3>사건 해결! ${cur.helped ? "(브라운과 함께 해결)" : "탐정 도일남 단독 해결"}</h3>
     <p>사건 이름은 <b>${esc(cur.c.name)}</b>이었어요.${s.attempts === 1 ? " 처음 잡은 버그라 현상수배 명단에 체포 도장을 찍었어요." : ""}</p>
     ${rank.name !== before.name ? `<p class="rankup">승진! 이제 <b>${rank.name}</b>이에요.</p>` : ""}
-    <div class="label">틀린 줄 (범인)</div><div class="fixline before">${highlightLine(bugLine)}</div>
-    <div class="label">바르게 고친 줄</div><div class="fixline after">${highlightLine(cur.c.original)}</div>
+    <div class="label">틀린 줄 (범인)</div>${fixLines("before", bugLines)}
+    <div class="label">바르게 고친 줄</div>${fixLines("after", cur.c.original.split("\n"))}
     <p><b>동기:</b> ${esc(info.motive || "")}.</p>
     <p><b>기억할 것:</b> ${glossHTML(esc(info.lesson || ""))}</p>
     <div class="editor-actions">
@@ -702,10 +728,10 @@ function giveClue() {
   } else if (cur.clue === 3) {
     cur.helped = true;
     const n = cur.c.culprits[0];
-    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>정답</b> · 범인은 <b>${n}번째 줄</b>이에요. ${esc(info.motive)}.<br>원래 코드: <code>${esc(cur.c.original.trim())}</code></div>`);
+    list.insertAdjacentHTML("beforeend", `<div class="clue"><b>정답</b> · 범인은 <b>${cur.c.culprits.join(", ")}번째 줄</b>이에요. ${esc(info.motive)}.<br>원래 코드: ${cur.c.original.split("\n").map((l) => `<code>${esc(l.trim())}</code>`).join("<br>")}</div>`);
     cur.hintLines = [];
     if (cur.step < 5) goArrest("정답을 알려 드렸어요. 이제 직접 고쳐 봐요! 고치는 건 탐정 도일남의 몫이에요.");
-    else $("#code-title").textContent = "직접 고치기 (" + n + "번째 줄이 틀렸어요)";
+    else $("#code-title").textContent = "직접 고치기 (" + culpritText(cur.c) + ")";
   } else {
     cur.clue = 3;
     say("더 드릴 단서가 없어요. 단서함의 정답을 보고 편집기에서 고쳐 봐요!");
@@ -861,8 +887,8 @@ function renderJournal() {
   $("#journal-summary").innerHTML = `
     <div class="stat"><div class="num">${solo + helped}</div><div class="cap">해결한 사건</div></div>
     <div class="stat"><div class="num">${solo}</div><div class="cap">혼자 해결</div></div>
-    <div class="stat"><div class="num">${helped}</div><div class="cap">브라운과 함께 해결</div></div>
-    <div class="stat"><div class="num">${wrong}</div><div class="cap">헛다리 짚은 횟수</div></div>`;
+    <div class="stat"><div class="num">${helped}</div><div class="cap">브라운과 함께</div></div>
+    <div class="stat"><div class="num">${wrong}</div><div class="cap">헛다리</div></div>`;
   const rank = rankInfo();
   $("#journal-rank").innerHTML = `<b>${rank.name}</b> ${rank.next ? `<span class="muted">· ${rank.next}까지 ${rank.left}건 남았어요</span>` : ""}`;
   const tried = Object.keys(kinds).filter((k) => stats[k]?.attempts).map((k) => {
@@ -893,6 +919,7 @@ const GLYPHS = {
   division: "//", range_end: "n-1", range_step: "-1", accum: "+=", reset: "=0", infinite: "∞", index_over: "[n]", key_typo: "{k}",
   no_call: "f", arg_missing: "f(_)", return_print: "None", global: "global", readline: "line", file_mode: "r/w", except_type: "try",
   self: "self.", self_param: "(self)", init_name: "__",
+  compare_flip: "> <", wrong_op: "+ -", start_value: "0 1", index_one: "[1]", return_early: "ret", line_order: "↑↓",
 };
 
 // ------------------------------------------------------------------

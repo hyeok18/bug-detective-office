@@ -18,11 +18,11 @@ const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });
 // ── 도우미 ──
 const solveCurrent = async (page) => { // 지금 사건을 사람이 누르는 순서대로 끝까지 푼다
   await page.click("#btn-run");
-  const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
+  const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], many: state.cur.c.culprits.length, code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
   await page.click(`#code-view [data-line="${c.line}"]`);
   await page.waitForSelector("#motive-panel:not(.hidden)");
   await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
-  const lines = c.code.split("\n"); lines[c.line - 1] = c.original;
+  const lines = c.code.split("\n"); lines.splice(c.line - 1, c.many, ...c.original.split("\n"));
   await page.fill("#editor", ["global", "reset"].includes(c.kind) ? c.good : lines.join("\n"));
   await page.click('[data-action="check-fix"]');
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
@@ -75,6 +75,22 @@ test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await page.keyboard.press("Control+Enter");
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
   assert.match(await page.textContent("#solved-panel h3"), /브라운과 함께/);
+});
+
+test("덜 고친 코드에는 어디까지 맞았는지 말해 준다", async (page) => {
+  await start(page, "receipt", "paren");
+  const got = await page.evaluate(() => {
+    const c = { ...state.cur.c, kind: "paren", code: "a = 1\nprint(a\nprint(2)\n", culprits: [2], expected: "1\n2\n", actual: "", error: { type: "SyntaxError", message: "'(' was never closed", line: 2 } };
+    const ok = (output) => ({ ok: true, output }), bad = (type, message, line) => ({ ok: false, output: "", error: { type, message, line } });
+    return [
+      fixAdvice(c, c.code, bad("SyntaxError", c.error.message, 2)),
+      fixAdvice(c, "a = 2\nprint(a\nprint(2)", bad("SyntaxError", c.error.message, 2)),
+      fixAdvice(c, "a = 1\nprint(b)\nprint(2)", bad("NameError", "b", 2)),
+      fixAdvice(c, "a = 1\nprint(a, )\nprint( 2)", ok("1 \n2\n")),
+      fixAdvice(c, "a = 1\nprint(a + 1)\nprint(2)", ok("2\n2\n")),
+    ];
+  });
+  [/바뀐 곳이 없어요/, /1번째 줄<\/b>을 바꾸셨는데/, /다른 것으로 바뀌었어요/, /띄어쓰기나 줄 바꿈/, /1번째 줄<\/b>부터 달라요/].forEach((re, i) => assert.match(got[i], re));
 });
 
 test("새로고침해도 고치던 코드가 남는다", async (page) => {
@@ -199,6 +215,36 @@ test("PDF 자료: 옆에 설명이 있거나 본문 글꼴로 쓴 코드도 그�
   }
 });
 
+test("자료 글: 코랩 칸 번호, >>> 화면, 두 줄로 꺾인 코드", async (page) => {
+  const got = await page.evaluate(() => {
+    const read = (text) => findSnippets([{ n: 1, lines: text.split("\n").map((t) => ({ text: t.trimStart(), x: (t.length - t.trimStart().length) * 10, unit: 10, block: 0 })) }]).map((s) => s.code.trimEnd());
+    return [read("[1] total = 0\n    for i in range(3):\n        total += i\n    print(total)"), read("In [2]: a = 1\nIn [3]: print(a)\n1"),
+      read(">>> x = 5\n>>> print(x)\n5"), read('msg = "안녕 " + name + "님,\n반가워요"\nprint(msg)'), read('print("안녕)\nprint("끝")')];
+  });
+  assert.deepEqual(got, [["total = 0\nfor i in range(3):\n    total += i\nprint(total)"], ["a = 1", "print(a)"], ["x = 5\nprint(x)"],
+    ['msg = "안녕 " + name + "님, 반가워요"\nprint(msg)'], ['print("안녕)\nprint("끝")']]);
+});
+
+test("사진 자료: 코드를 그대로 읽고, 멀쩡한 코드는 건드리지 않는다", async (page, ctx) => {
+  await page.waitForFunction(() => state.programs?.length);
+  const touched = await page.evaluate(async () => {
+    const codes = [...state.programs, ...(await (await fetch("data/quizzes.json")).json())].map((x) => x.code);
+    return codes.flatMap((c) => {
+      const lines = c.split("\n"), fixed = fixOcrNames(lines.map((t) => ({ text: fixOcrCode(mergeOcrText(fixOcrLine(t), t), t) })));
+      return lines.filter((t, i) => t.trimEnd() !== fixed[i].text.trimEnd());
+    });
+  });
+  assert.deepEqual(touched, []);
+  const code = 'names = ["지용", "유현"]\ncan_enter = 3 >= 2 and True\nfor n in names:\n    if can_enter:\n        print("이름:", n)';
+  const paper = await ctx.newPage();
+  for (const tilt of [0, 3]) { // 반듯한 캡처와 비스듬히 찍은 사진
+    await paper.setContent(`<div style="display:inline-block;padding:40px;background:#ddd"><pre style="font:18px monospace;padding:12px;transform:rotate(${tilt}deg)">${code.replace(/>/g, "&gt;")}</pre></div>`);
+    const shot = (await paper.locator("div").screenshot()).toString("base64");
+    const read = await page.evaluate(async (b) => (await readMaterial(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" }))).snippets.map((s) => s.code), shot);
+    assert.equal(read.join("\n---\n").trimEnd(), code);
+  }
+});
+
 test("합동 수사: 같은 번호면 누구나 같은 사건, 끝나면 기록", async (page, ctx) => {
   await page.click('.menu [data-nav="cases"]');
   await page.click('[data-nav="team"]');
@@ -253,6 +299,18 @@ test("약점 사건, 오늘의 사건, 수배 명단에서 시작", async (page)
   await page.click('[data-kind="infinite"]');
   await page.waitForFunction(() => state.cur?.c.kind === "infinite");
   await solveCurrent(page);
+});
+
+test("순서가 바뀐 두 줄: 둘 중 어느 줄을 골라도 되고, 고친 두 줄을 보여 준다", async (page) => {
+  await start(page, "triangle", "line_order");
+  await page.click("#btn-run");
+  await page.click('#code-view [data-line="5"]');
+  await page.click(`[data-motive="${await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct))}"]`);
+  assert.match(await page.textContent("#code-title"), /4번째, 5번째 줄의 순서/);
+  await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));
+  await page.click('[data-action="check-fix"]');
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  assert.equal(await page.locator("#solved-panel .fixline.after").count(), 2);
 });
 
 test("자판만으로 사건 풀기", async (page) => {
@@ -315,7 +373,7 @@ test("오프라인: 한 번 열면 인터넷 없이도 풀린다", async (page, 
         await t.fn(page, ctx);
         assert.deepEqual(errors, []);
         console.log("통과  " + t.name);
-      } catch (e) { failed++; console.log("실패  " + t.name + "\n      " + String(e.message).split("\n").slice(0, 6).join("\n      ") + (errors.length ? "\n      화면 오류: " + errors.join(" | ") : "")); }
+      } catch (e) { failed++; console.log("실패  " + t.name + "\n      " + String(e.message).split("\n").slice(0, 16).join("\n      ") + (errors.length ? "\n      화면 오류: " + errors.join(" | ") : "")); }
       await ctx.close();
     }
   };
