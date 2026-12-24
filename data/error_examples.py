@@ -82,6 +82,8 @@ EXAMPLES = {
     "파일을 여는 방법이 틀렸어요": ("f = open(\"memo.txt\", \"write\")\n", "f = open(\"memo.txt\", \"w\")\n"),
     "글자를 저장하는 방식의 이름이 틀렸어요": ("f = open(\"memo.txt\", \"w\", encoding=\"utf-88\")\n", "f = open(\"memo.txt\", \"w\", encoding=\"utf-8\")\n"),
     "숫자가 너무 커요": ("print(2.0 ** 5000)\n", "print(2.0 ** 50)\n"),
+    "확인한 조건이 거짓이에요": ("age = -3\nassert age >= 0, \"나이는 0 이상\"\n", "age = 3\nassert age >= 0, \"나이는 0 이상\"\n"),
+    "꼭 만들어야 할 함수가 빠졌어요": ("from abc import ABC, abstractmethod\nclass Animal(ABC):\n    @abstractmethod\n    def cry(self):\n        pass\nclass Duck(Animal):\n    pass\nd = Duck()\n", "from abc import ABC, abstractmethod\nclass Animal(ABC):\n    @abstractmethod\n    def cry(self):\n        pass\nclass Duck(Animal):\n    def cry(self):\n        print(\"꽥\")\nd = Duck()\nd.cry()\n"),
     "모듈을 찾을 수 없어요": ("import maht\n", "import math\n"),
     "함수가 자기 자신을 끝없이 불렀어요": ("def down(n):\n    return down(n - 1)\ndown(3)\n", "def down(n):\n    if n == 0:\n        return 0\n    return down(n - 1)\ndown(3)\n"),
     "실행이 끝나지 않아요": ("n = 3\nwhile n > 0:\n    print(n)\n", "n = 3\nwhile n > 0:\n    print(n)\n    n = n - 1\n"),
