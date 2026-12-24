@@ -71,7 +71,7 @@ function whyWrong(want, got, q, saidError, known = false) {
   const a = w[d], b = g[d];
   const nth = `결과의 <b>${["첫", "두", "세", "네", "다섯"][d] || d + 1} 번째 줄</b>`.replace(/(\d) 번째/, "$1번째");
   if (b === undefined) return `${nth}부터 빠졌어요. 전부 <b>${w.length}줄</b>이 나와요.`;
-  if (bare(a) === bare(b)) return `${nth}은 띄어쓰기만 달라요. print의 쉼표 자리는 한 칸 띄어져요.`;
+  if (bare(a) === bare(b)) return `${nth}은 띄어쓰기만 달라요. ${/^[[({]/.test(a) ? "리스트처럼 여러 값이 든 것은 쉼표 뒤에 한 칸을 띄어서 나와요." : "print의 쉼표 자리는 한 칸 띄어져요."}`;
   if (noQ(bare(a)) === noQ(bare(b))) return `${nth}은 <b>따옴표</b>만 달라요. 따옴표가 화면에도 나오는지 생각해 봐요.`;
   if (a.toLowerCase() === b.toLowerCase()) return `${nth}은 대문자·소문자가 달라요.`;
   if (a !== "" && b !== "" && !isNaN(a) && !isNaN(b) && Number(a) === Number(b)) return `${nth}은 값은 맞는데 <b>소수점 모양</b>이 달라요. 정수로 나올까요, 소수로 나올까요?`;
