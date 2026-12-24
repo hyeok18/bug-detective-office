@@ -225,6 +225,24 @@ class Files(unittest.TestCase):
             if q["error"]:
                 self.assertIn(q["error"]["type"], q["why"], q["code"])
 
+    def test_trace_words(self):
+        """CCTV 설명: 입력한 값, 다음 조건, 읽기 파일, except로 가는 줄을 실제 일어난 대로 말한다."""
+        def says(code, inputs=None):
+            return [s["say"] for s in d.trace_code(code, inputs)["steps"]]
+        self.assertIn("`n`에 `7` 값", says("n = int(input())\nprint(n)\n", ["7"])[0])
+        self.assertIn("숫자를 쳐도 글자", says("n = input()\nprint(n)\n", ["7"])[0])
+        got = says("x = 1\nif x > 5:\n    print(1)\nelif x > 3:\n    print(2)\nelse:\n    if x > 2:\n        print(3)\n")
+        self.assertTrue(got[1].endswith("다음 조건(elif)으로 넘어가요."))
+        self.assertTrue(got[2].endswith("else 쪽을 실행해요."))
+        self.assertTrue(got[3].endswith("안쪽 줄은 건너뛰어요."))
+        got = says("f = open('a.txt', 'w')\nf.write('hi')\nf.close()\nf = open('a.txt')\na = f.readline()\nb = f.readline()\nf.close()\n")
+        self.assertIn("저장돼요", got[2])
+        self.assertIn("한 줄을 읽어요", got[4])
+        self.assertIn("더 읽을 줄이 없어서", got[5])
+        self.assertNotIn("저장돼요", got[6])
+        got = says("try:\n    a = 1 / 0\nexcept ZeroDivisionError:\n    print('no')\n")
+        self.assertIn("except를 보러 가요", got[1])
+
 
 if __name__ == "__main__":
     unittest.main()

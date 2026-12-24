@@ -1914,7 +1914,10 @@ def _narrate(node, frame):
         if isinstance(node, ast.While):
             end = "참이라서 반복 안으로 들어가요." if value else "거짓이라서 반복이 끝나요."
         else:
-            end = "참이라서 안쪽 줄을 실행해요." if value else "거짓이라서 안쪽 줄은 건너뛰어요."
+            rest = node.orelse
+            is_elif = len(rest) == 1 and isinstance(rest[0], ast.If) and rest[0].col_offset == node.col_offset
+            end = "참이라서 안쪽 줄을 실행해요." if value else "거짓이라서 다음 조건(elif)으로 넘어가요." if is_elif else \
+                "거짓이라서 else 쪽을 실행해요." if rest else "거짓이라서 안쪽 줄은 건너뛰어요."
         return ("항상 " if shown == "항상" else "`" + shown + step + "` ") + end
     if isinstance(node, ast.For):
         return "`" + src(node.iter) + "`에서 다음 값을 꺼내 `" + _bare(node.target) + "`에 넣어요. 더 꺼낼 값이 없으면 반복이 끝나요."
@@ -1971,7 +1974,10 @@ def _narrate(node, frame):
         if isinstance(call.func, ast.Attribute) and call.func.attr == "write":
             return "`" + src(call.func.value) + "` 파일에 글을 써요. 화면에는 안 나와요."
         if isinstance(call.func, ast.Attribute) and call.func.attr == "close":
-            return "`" + src(call.func.value) + "` 파일을 닫아요. 쓴 내용이 이때 확실히 저장돼요."
+            name = call.func.value.id if isinstance(call.func.value, ast.Name) else ""
+            opened = frame.f_locals.get(name, frame.f_globals.get(name))
+            reading = str(getattr(opened, "mode", "")).startswith("r")
+            return "`" + src(call.func.value) + "` 파일을 닫아요." + (" 다 읽었으면 닫아 두는 게 좋아요." if reading else " 쓴 내용이 이때 확실히 저장돼요.")
         return "`" + src(call.func) + "()` 함수를 불러서 실행해요."
     if isinstance(node, ast.Match):
         return "`" + src(node.subject) + "` 값과 맞는 case를 위에서부터 찾아요."
@@ -1993,6 +1999,10 @@ def _tell_result(steps, meta, output):
             continue
         called = i + 1 < len(meta) and meta[i + 1][1].f_back is frame and meta[i + 1][1] is not frame
         fn = steps[i + 1]["fn"] if called else ""
+        if not called and not hasattr(node, "body") and after < len(meta) and isinstance(meta[after][0], ast.ExceptHandler) \
+                and not isinstance(node, ast.Raise):
+            step["say"] = "이 줄을 하다가 에러가 났어요. 바로 멈추지 않고 아래 except를 보러 가요."
+            continue
         if isinstance(node, ast.For):
             took = later and after < len(meta) and any(meta[after][0] is n for n in ast.walk(ast.Module(node.body, [])))
             if took and not called:
@@ -2011,7 +2021,18 @@ def _tell_result(steps, meta, output):
         elif isinstance(node, ast.Assign) and step["say"].startswith("오른쪽을") and later:
             target = node.targets[0]
             if isinstance(target, ast.Name) and target.id in later["vars"]:
-                step["say"] = "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id])
+                read = node.value.func.attr if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) else ""
+                ended = later["vars"][target.id] == "''"
+                step["say"] = {"readline": "더 읽을 줄이 없어서 빈 글자가 나와요. " if ended else "파일에서 다음 한 줄을 읽어요. ", "readlines": "파일의 남은 줄을 모두 읽어서 리스트로 만들어요. "}.get(read, "") + \
+                    "`%s`에 `%s` 값을 넣어요." % (target.id, later["vars"][target.id])
+        elif isinstance(node, ast.Assign) and step["say"].startswith("입력을") and later:
+            target, value = node.targets[0], node.value
+            got = later["vars"].get(target.id) if isinstance(target, ast.Name) else None
+            func = value.func.id if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) else ""
+            if got and func == "input":
+                step["say"] = "입력한 글자를 그대로 `%s`에 넣어요: `%s`. input은 숫자를 쳐도 글자로 받아요." % (target.id, got)
+            elif got and func in ("int", "float") and isinstance(value.args[0], ast.Call) and ast.unparse(value.args[0].func) == "input":
+                step["say"] = "입력한 글자를 `%s()`가 숫자로 바꿔서 `%s`에 `%s` 값을 넣어요." % (func, target.id, got)
         elif isinstance(node, ast.With) and any(n is node and f is frame for n, f in meta[:i]):
             step["say"] = "안쪽 줄이 끝나서 정리해요. 파일이면 여기서 저절로 닫혀요."
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute) \
