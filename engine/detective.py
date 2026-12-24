@@ -193,7 +193,7 @@ def run_code(src, inputs=None, files=None, watch=None, live=False):
         pass              # sys.exit()나 quit()로 스스로 끝낸 것은 에러가 아니다
     except BaseException as e:  # 사건 코드에서 난 에러
         result["ok"] = False
-        result["error"] = _runtime_error_info(e)
+        result["error"] = _runtime_error_info(e, src)
     finally:
         time.sleep = old_sleep
         sys.setrecursionlimit(old_depth)
@@ -217,7 +217,7 @@ def _syntax_error_info(e, src):
     return info
 
 
-def _runtime_error_info(e):
+def _runtime_error_info(e, src):
     line = None
     tb = e.__traceback__
     while tb is not None:
@@ -225,12 +225,16 @@ def _runtime_error_info(e):
             line = tb.tb_lineno
         tb = tb.tb_next
     msg = str(e).replace("[Errno 44]", "[Errno 2]")  # 브라우저 파이썬만 번호가 달라서, 학생이 컴퓨터에서 볼 번호로 맞춘다
-    return {
+    info = {
         "type": type(e).__name__,
         "message": msg,
         "line": line,
         "text": "File \"%s\", line %s\n%s: %s" % (CASE_FILENAME, line, type(e).__name__, msg),
     }
+    m = re.match(r"name '(math|random|time|datetime|os|sys|json|csv|re)' is not defined", msg)
+    if m and re.search(r"\b%s\.\w" % m[1], "".join(src.splitlines()[line - 1:line]) if line else ""):
+        info["module"] = m[1]        # 변수 이름이 아니라 모듈로 쓴 것
+    return info
 
 
 # ---------------------------------------------------------------------------
@@ -1619,9 +1623,8 @@ def explain_error(err):
     if m and err["type"] == "ModuleNotFoundError" and m[1] in _OUTSIDE_MODULES:
         return {"title": "이 사이트에는 없는 모듈이에요",
                 "body": "%s 모듈은 따로 설치하거나 창을 띄워야 해서 여기서는 못 써요. 코드가 틀린 것은 아니니 코랩에서 실행해 보세요." % m[1]}
-    m = re.match(r"name '(math|random|time|datetime|os|sys|json|csv|re)' is not defined", err["message"])
-    if m:
-        return {"title": "그런 이름은 없어요", "body": "%s 모듈을 쓰려면 맨 위에 import %s 줄이 있어야 해요." % (m[1], m[1])}
+    if err.get("module"):
+        return {"title": "그런 이름은 없어요", "body": "%s 모듈을 쓰려면 맨 위에 import %s 줄이 있어야 해요." % (err["module"], err["module"])}
     if err["message"].startswith("Replacement index"):
         return {"title": "없는 번호를 꺼냈어요", "body": "중괄호 { }의 개수보다 format()에 넣은 값이 적어요. 개수를 똑같이 맞추세요."}
     m = re.match(r"'(\w+)' object has no attribute '(\w+)'", err["message"])
