@@ -420,6 +420,25 @@ test("받은 링크의 코드는 사이트 파일이나 인터넷에 손대지 �
   assert.equal(await page.evaluate(() => document.querySelector("#fonts").media), "all");
 });
 
+test("편집기: 자동 들여쓰기를 써도 되돌리기가 된다", async (page) => {
+  await page.evaluate(() => { location.hash = "maker"; });
+  const ta = page.locator("#maker-code"), text = () => ta.inputValue();
+  await ta.click();
+  await page.keyboard.type("if x:");
+  await page.keyboard.press("Enter");
+  assert.equal(await text(), "if x:\n    ");
+  await page.keyboard.type("print(x)");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await text(), "if x:\nprint(x)");
+  await page.keyboard.press("Control+z");
+  assert.equal(await text(), "if x:\n    print(x)");
+  await page.keyboard.press("Control+a"); await page.keyboard.press("Tab");
+  assert.equal(await text(), "    if x:\n        print(x)");
+  assert.equal(await page.evaluate(() => String(getSelection()).length), 26);
+  for (let i = 0; i < 20; i++) await page.keyboard.press("Control+z");
+  assert.equal(await text(), "");
+});
+
 test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => {
   await page.addInitScript(() => { for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("막힘", "SecurityError"); } }); });
   await page.reload(); await page.waitForFunction(() => state.programs.length);

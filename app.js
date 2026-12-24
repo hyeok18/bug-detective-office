@@ -992,6 +992,15 @@ function setEditor(ta, code) {
 
 // 휴대폰 자판에서 찾기 어려운 기호를 한 번에 넣는 줄
 const SYMBOLS = ["들여쓰기", "내어쓰기", ":", "(", ")", "[", "]", "\"", "'", "=", "+", "-", "*", "/", "%", "<", ">", ",", ".", "_", "{", "}", "#"];
+// from~to 사이를 text로 바꾼다. 브라우저의 입력 명령을 써야 되돌리기(Ctrl+Z)가 끊기지 않는다.
+function typeAt(ta, text, from, to) {
+  if (from === to && !text) return;
+  ta.focus();
+  ta.setSelectionRange(from, to);
+  if (document.execCommand(text ? "insertText" : "delete", false, text)) return;
+  ta.setRangeText(text, from, to, "end");
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
 function symbolBar(ta) {
   const bar = document.createElement("div");
   bar.className = "symbols";
@@ -1002,12 +1011,12 @@ function symbolBar(ta) {
     const x = e.target.closest("button")?.textContent;
     if (!x) return;
     const at = ta.selectionStart, start = ta.value.lastIndexOf("\n", at - 1) + 1;
-    if (x === "들여쓰기") { ta.setRangeText("    ", start, start, "preserve"); }
+    if (x === "들여쓰기") { typeAt(ta, "    ", start, start); ta.setSelectionRange(at + 4, at + 4); }
     else if (x === "내어쓰기") {
       const n = ta.value.slice(start).match(/^ {0,4}/)[0].length;
-      ta.setRangeText("", start, start + n, "preserve");
-    } else ta.setRangeText(x, at, ta.selectionEnd, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
+      typeAt(ta, "", start, start + n);
+      const back = Math.max(start, at - n); ta.setSelectionRange(back, back);
+    } else typeAt(ta, x, at, ta.selectionEnd);
     ta.focus();
   });
   return bar;
@@ -1028,23 +1037,22 @@ function bindEditor(ta, gutter) {
   ta.addEventListener("beforeinput", (e) => {
     if (e.inputType !== "insertText" || !/^[\u2018\u2019\u201c\u201d]$/.test(e.data || "")) return;
     e.preventDefault();
-    ta.setRangeText(/[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    typeAt(ta, /[\u2018\u2019]/.test(e.data) ? "'" : '"', ta.selectionStart, ta.selectionEnd);
   });
   ta.addEventListener("scroll", () => { gutter.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; });
   ta.addEventListener("keydown", (e) => {
     if (e.isComposing) return; // 한글을 조합하는 중
     const s = ta.selectionStart, start = ta.value.lastIndexOf("\n", s - 1) + 1;
-    const done = () => ta.dispatchEvent(new Event("input", { bubbles: true }));
     if (e.key === "Tab") {
       e.preventDefault();
       const end = ta.selectionEnd;
-      if (s === end && !e.shiftKey) { ta.setRangeText("    ", s, s, "end"); done(); return; }
+      if (s === end && !e.shiftKey) { typeAt(ta, "    ", s, s); return; }
       // 고른 줄 전체를 들여쓰거나 내어쓴다
       const block = ta.value.slice(start, end);
       const moved = e.shiftKey ? block.replace(/^ {1,4}/gm, "") : block.replace(/^/gm, "    ");
-      ta.setRangeText(moved, start, end, s === end ? "end" : "select");
-      done();
+      if (moved === block) return;
+      typeAt(ta, moved, start, end);
+      if (s !== end) ta.setSelectionRange(start, start + moved.length);
     } else if (e.key === "Escape") {
       ta.blur(); // Tab이 들여쓰기로 쓰이므로, 자판만으로 편집기를 나갈 길을 남긴다
     } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -1055,8 +1063,7 @@ function bindEditor(ta, gutter) {
       const line = ta.value.slice(start, s);
       const indent = line.match(/^ */)[0] + (/:\s*$/.test(line) ? "    " : "");
       e.preventDefault();
-      ta.setRangeText("\n" + indent, s, ta.selectionEnd, "end");
-      done();
+      typeAt(ta, "\n" + indent, s, ta.selectionEnd);
     }
   });
   syncGutter(ta, gutter);
