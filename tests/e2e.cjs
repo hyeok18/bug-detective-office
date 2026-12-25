@@ -17,7 +17,7 @@ const test = (name, fn, opts = {}) => tests.push({ name, fn, opts });
 
 // ── 도우미 ──
 const solveCurrent = async (page) => { // 지금 사건을 사람이 누르는 순서대로 끝까지 푼다
-  await page.click("#btn-run");
+  if (await page.isVisible("#btn-run")) await page.click("#btn-run");
   const c = await page.evaluate(() => ({ line: state.cur.c.culprits[0], many: state.cur.c.culprits.length, code: state.cur.c.code, original: state.cur.c.original, kind: state.cur.c.kind, good: state.cur.prog.code }));
   await page.click(`#code-view [data-line="${c.line}"]`);
   await page.waitForSelector("#motive-panel:not(.hidden)");
@@ -31,7 +31,32 @@ const start = (page, id, kind) => page.evaluate(([i, k]) => startCase(state.prog
   .then(() => page.waitForFunction((i) => state.cur?.prog.id === i && document.querySelector("#code-view .code-line"), id));
 
 // ── 시험 ──
+test("첫 화면: 틀린 줄을 고르면 고쳐지고, 차림표 번호와 에러 메시지가 통한다", async (page) => {
+  assert.ok(await page.locator("#tour").isHidden(), "처음부터 창으로 가로막지 않는다");
+  await page.click('[data-front="1"]');
+  await page.waitForFunction(() => /멀쩡해요/.test(document.querySelector("#front-line").textContent));
+  assert.ok(await page.isEnabled('[data-front="2"]'));
+  await page.click('[data-front="2"]');
+  await page.waitForFunction(() => /문 열었어요/.test(document.querySelector("#boot").textContent));
+  // 첫 화면의 에러 글과 결과는 진짜 파이썬이 하는 말과 같아야 한다
+  const [bad, good] = await page.evaluate(async () => {
+    const run = (lines) => engine.call({ action: "run", code: lines.join("\n"), inputs: [] }, 60000);
+    return [await run(FRONT.code), await run(FRONT.code.map((l, i) => (i + 1 === FRONT.culprit ? FRONT.fixed : l)))];
+  });
+  assert.match(bad.error.type + ": " + bad.error.message, new RegExp(await page.evaluate(() => FRONT.error.split("\n")[1].replace(/[()]/g, "\\$&"))));
+  assert.equal(good.output.trim(), await page.evaluate(() => FRONT.output));
+  await page.fill("#cmd-in", "없는 메뉴"); await page.press("#cmd-in", "Enter");
+  assert.match(await page.textContent("#cmd-msg"), /못 찾았어요/);
+  await page.fill("#cmd-in", "TypeError: can only concatenate str (not \"int\") to str"); await page.press("#cmd-in", "Enter");
+  await page.waitForSelector("#view-dictionary.active .dict-item[open]");
+  await page.evaluate(() => { location.hash = "home"; }); await page.waitForSelector("#view-home.active");
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("2"); await page.keyboard.press("Enter");
+  await page.waitForSelector("#view-predict.active");
+}, { fresh: true });
+
 test("처음 온 사람: 연습 사건을 끝까지", async (page) => {
+  await page.click('.menu [data-action="tour"]');
   await page.click("#tour-first");
   await page.click("#coach-next");
   await page.click("#btn-run");
@@ -107,6 +132,35 @@ test("한 줄 확인: 고친 뒤 조건과 self 값의 흐름을 묻는다", asy
   }
 });
 
+test("틀렸던 사건과 틀린 문제만 다시 푼다", async (page) => {
+  await start(page, "battery", "colon");
+  await page.click("#btn-run");
+  await page.click('#code-view [data-line="1"]'); // 헛다리 한 번
+  await solveCurrent(page);
+  await page.click('.menu [data-nav="cases"]');
+  await page.click(".stage.again summary");
+  assert.match(await page.textContent('[data-again="0"]'), /배터리 알림.*헛다리 1번/s);
+  await page.click('[data-again="0"]');
+  await page.waitForFunction(() => state.cur?.c.kind === "colon" && !state.cur.solved);
+  await solveCurrent(page); // 이번에는 한 번에
+  await page.click('.menu [data-nav="cases"]');
+  assert.deepEqual(await page.evaluate(() => store.data.again), []);
+
+  await page.click('.menu [data-nav="predict"]');
+  await page.waitForSelector("#pr-code .code-line");
+  const code = await page.evaluate(() => predict.cur.code);
+  await page.fill("#pr-answer", "틀린 답"); await page.click('[data-pr="check"]');
+  await page.click('[data-pr="give"]');
+  await page.click('[data-pr="next"]');
+  await page.click('[data-topic="missed"]');
+  assert.equal(await page.evaluate(() => predict.cur.code), code);
+  // 기록을 지우면 다시 풀기 목록도 비워진다
+  page.on("dialog", (d) => d.accept());
+  await page.evaluate(() => { store.data.again = [{ key: "battery", kind: "colon", why: "헛다리 1번" }]; location.hash = "journal"; });
+  await page.click('[data-action="reset-journal"]');
+  assert.equal(await page.evaluate(() => store.data.again.length), 0);
+});
+
 test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await start(page, "grade", "boundary");
   await page.click("#btn-clue");
@@ -120,7 +174,7 @@ test("단서 세 번이면 정답, 도움받은 기록", async (page) => {
   await page.fill("#editor", await page.evaluate(() => state.cur.prog.code));
   await page.keyboard.press("Control+Enter");
   await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
-  assert.match(await page.textContent("#solved-panel h3"), /브라운과 함께/);
+  assert.match(await page.textContent("#solved-panel .by"), /브라운과 함께/);
 });
 
 test("덜 고친 코드에는 어디까지 맞았는지 말해 준다", async (page) => {
@@ -152,6 +206,43 @@ test("새로고침해도 고치던 코드가 남는다", async (page) => {
   await page.reload();
   await page.waitForSelector("#editor-wrap:not(.hidden)");
   assert.equal(await page.inputValue("#editor"), "# 고치는 중");
+});
+
+test("풀다가 다른 화면에 갔다 와도 그 사건을 계속한다", async (page) => {
+  await start(page, "battery", "colon");
+  await page.click("#btn-run");
+  await page.click('.menu [data-nav="cases"]');
+  assert.match(await page.textContent("#cases-next"), /배터리 알림/);
+  await page.click("#cases-next");
+  await page.waitForSelector("#view-case.active");
+  assert.equal(await page.evaluate(() => state.cur.step), 3);
+  await page.evaluate(() => { location.hash = "home"; });
+  await page.reload();
+  await page.click('#home-new [data-action="first-case"]');
+  await page.waitForFunction(() => state.cur?.prog.id === "battery" && state.cur.step === 3);
+});
+
+test("키보드만으로 첫 화면에서 해결까지 간다", async (page) => {
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.textContent);
+  await page.focus('[data-front="2"]');
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.dataset.action === "first-case");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "case-title");
+  await page.focus("#btn-run");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.matches("#code-view .code-line"));
+  for (let i = 1, n = await page.evaluate(() => state.cur.c.culprits[0]); i < n; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.dataset.motive === "0");
+  for (let i = 0, n = await page.evaluate(() => state.cur.motives.findIndex((m) => m.correct)); i < n; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "editor");
+  await page.evaluate(() => { document.querySelector("#editor").value = state.cur.prog.code; });
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector("#solved-panel:not(.hidden)", { timeout: 60000 });
+  await page.waitForFunction(() => document.activeElement.matches("#solved-panel h3"));
+  assert.match(await focused(), /사건 해결/);
 });
 
 test("CCTV: 값이 바뀌는 장면과 읽지 못한 코드", async (page) => {
@@ -708,7 +799,7 @@ test("파이썬을 못 받아도 코드 탓으로 말하지 않고, 인터넷이
 test("저장 공간이 막힌 브라우저에서도 풀린다", async (page) => {
   await page.addInitScript(() => { for (const k of ["localStorage", "sessionStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("막힘", "SecurityError"); } }); });
   await page.reload(); await page.waitForFunction(() => state.programs.length);
-  await page.waitForSelector("#tour:not(.hidden)"); await page.keyboard.press("Escape");
+  await page.click('.menu [data-action="tour"]'); await page.waitForSelector("#tour:not(.hidden)"); await page.keyboard.press("Escape");
   await start(page, "grade", "boundary"); await solveCurrent(page);
   await page.click("#mute-btn");
   for (const v of ["predict", "team", "class", "journal", "dictionary"]) { await page.evaluate((h) => (location.hash = h), v); await page.waitForSelector(`#view-${v}.active`); }

@@ -4,7 +4,6 @@
 // ------------------------------------------------------------------
 // 1. 처음 방문: 연습 사건 (읽는 설명 대신 한 번에 한 가지씩 직접 해 본다)
 // ------------------------------------------------------------------
-const TOUR_KEY = "bug-detective-office-tour-v1";
 function openTour() {
   endCoach();
   $("#tour").classList.remove("hidden");
@@ -13,7 +12,6 @@ function openTour() {
 }
 function closeTour() {
   $("#tour").classList.add("hidden");
-  keep.set(TOUR_KEY, "1");
 }
 
 // 엔진을 기다리지 않고 바로 시작하도록, 실행 결과를 미리 적어 둔 가장 쉬운 사건.
@@ -128,10 +126,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("#tour").classList.contains("hidden")) closeTour();
   else if (coach.on) endCoach();
-});
-window.addEventListener("load", () => {
-  const h = location.hash.slice(1);
-  if ($("#in-app").classList.contains("hidden") && !keep.get(TOUR_KEY) && !/^(share=|team\/|hack$)/.test(h)) setTimeout(openTour, 600);
 });
 
 // ------------------------------------------------------------------
@@ -450,7 +444,7 @@ const MUTE_KEY = "bug-detective-office-muted";
 let muted = keep.get(MUTE_KEY) === "1";
 function renderMute() {
   const b = $("#mute-btn");
-  b.innerHTML = muted ? "🔇 <span>소리 꺼짐</span>" : "🔊 <span>소리 켜짐</span>";
+  b.innerHTML = muted ? "소리 꺼짐" : "소리 켜짐";
   b.setAttribute("aria-label", muted ? "꽥 소리 꺼짐" : "꽥 소리 켜짐");
   b.classList.toggle("off", muted);
   b.setAttribute("aria-pressed", String(muted));
@@ -533,6 +527,7 @@ async function backupLoad(file) {
     }
     for (const [k, v] of Object.entries(d.errorsMet || {})) if (!mine.errorsMet[k]) mine.errorsMet[k] = v;
     for (const [k, v] of Object.entries(d.solved || {})) mine.solved[k] = Math.max(mine.solved[k] || 0, v);
+    for (const a of Array.isArray(d.again) ? d.again : []) if (typeof a?.key === "string" && !mine.again.some((x) => x.key === a.key && x.kind === a.kind)) mine.again.push({ key: a.key, kind: String(a.kind), why: String(a.why || "") });
     mine.quiz ||= {};
     for (const [k, v] of Object.entries(d.quiz || {})) if (!mine.quiz[k] || v.ok > mine.quiz[k].ok) mine.quiz[k] = v;
     if (Array.isArray(d.exams) && d.exams.length > (mine.exams || []).length) mine.exams = d.exams;
@@ -596,5 +591,5 @@ document.addEventListener("click", (e) => {
   if (a === "open-outside") {
     location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
     setTimeout(() => $("#in-app-help").classList.remove("hidden"), 1200);
-  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); if (!keep.get(TOUR_KEY) && location.hash.length < 2) openTour(); }
+  } else if (a === "stay-inside") { $("#in-app").classList.add("hidden"); keep.set("bdo-stay-inside", "1", "sessionStorage"); }
 });
